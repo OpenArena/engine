@@ -234,7 +234,7 @@ typedef enum {
 	CGEN_IDENTITY_LIGHTING,	// tr.identityLight
 	CGEN_IDENTITY,			// always (1,1,1,1)
 	CGEN_ENTITY,			// grabbed from entity's modulate field
-	CGEN_ONE_MINUS_ENTITY,	// grabbed from 1 - entity.modulate
+	CGEN_ONE_MINUS_ENTITY,		// grabbed from 1 - entity.modulate
 	CGEN_EXACT_VERTEX,		// tess.vertexColors
 	CGEN_VERTEX,			// tess.vertexColors * tr.identityLight
 	CGEN_ONE_MINUS_VERTEX,
@@ -338,6 +338,7 @@ typedef enum {
 	CMOD_LIGHTING,
 	CMOD_NORMALIZETOALPHA,
 	CMOD_NORMALIZETOALPHAFAST,
+	CMOD_NORMALIZETOALPHALIGHTING,
 	CMOD_UVCOL,
 	CMOD_OPAQUE
 } colorMod_t;
@@ -431,7 +432,6 @@ typedef struct {
 	int			mipBias;
 
 	int			isGLSL;
-	int			isBlend;			// leilei - for leifx
 	qhandle_t		program;
 
 	int			imgWidth;
@@ -447,6 +447,9 @@ typedef struct {
 	int			matEmis;		// leilei - material emissive
 	int			matHard;		// leilei - material specular hardness
 	int			matAlpha;		// leilei - material alpha
+
+	int			hackOp;			// leilei - hackoperation specified
+
 } shaderStage_t;
 
 struct shaderCommands_s;
@@ -509,6 +512,7 @@ typedef struct shader_s {
 	qboolean	polygonOffset;			// set for decals and other items that must be offset 
 	qboolean	noMipMaps;				// for console fonts, 2D elements, etc.
 	qboolean	noPicMip;				// for images that must always be full resolution
+	qboolean	noCollapse;				// leilei - preserve shader from being collapsed (to look better)
 
 	fogPass_t	fogPass;				// draw a blended pass, possibly with depth test equals
 
@@ -534,6 +538,12 @@ typedef struct shader_s {
 
   float clampTime;                                  // time this shader is clamped to
   float timeOffset;                                 // current time offset for this shader
+
+	int			imFrom;			// leilei - checking where the shader's getting loaded from
+							// 0 - i dunno
+							// 1 - map
+							// 2 - model
+	int			hackOp;			// leilei - hackoperation specified
 
   struct shader_s *remappedShader;                  // current shader this one is remapped too
 
@@ -1205,7 +1215,6 @@ typedef struct {
 	qboolean	vertexes2D;		// shader needs to be finished
 	qboolean	doneBloom;		// done bloom this frame
 	qboolean	donepostproc;		// done postprocess this frame
-	qboolean	doneleifx;		// leilei - done leifxing this frame
 	qboolean	doneAltBrightness;	// leilei - done alternate brightness this frame
 	qboolean	doneSun;		// leilei - done drawing a sun
 	qboolean	doneSunFlare;		// leilei - done drawing a sun flare
@@ -1270,9 +1279,6 @@ typedef struct {
 	qhandle_t				skyProgram;
 	qhandle_t				postprocessingProgram;
 
-	qhandle_t				leiFXDitherProgram;	// leilei
-	qhandle_t				leiFXGammaProgram;	// leilei
-	qhandle_t				leiFXFilterProgram;	// leilei
 	qhandle_t				BrightnessProgram;	// leilei
 
 	int						numPrograms;
@@ -1372,7 +1378,6 @@ extern glstate_t	glState;		// outside of TR since it shouldn't be cleared during
 
 extern qboolean  vertexShaders;
 extern qboolean  postprocess;
-extern int	 leifxmode;	// leilei - leifx
 extern char	 depthimage;
 
 //
@@ -1436,6 +1441,7 @@ extern cvar_t	*r_postprocess;
 extern	cvar_t	*r_nobind;						// turns off binding to appropriate textures
 extern	cvar_t	*r_singleShader;				// make most world faces use default shader
 extern	cvar_t	*r_roundImagesDown;
+extern	cvar_t	*r_squareImages;				// leilei - square textures
 extern	cvar_t	*r_colorMipLevels;				// development aid to see texture mip usage
 extern	cvar_t	*r_picmip;						// controls picmip values
 extern	cvar_t	*r_finish;
@@ -1502,11 +1508,12 @@ extern	cvar_t	*r_flaresDlightOpacity;
 extern	cvar_t	*r_flaresDlightScale;
 
 extern cvar_t	*r_alternateBrightness;		// leilei - alternate brightness
-extern cvar_t	*r_leifx;	// Leilei - leifx nostalgia filter
 extern cvar_t	*r_shadeMethod;	// Leilei - new model shading methods
 
 
 extern cvar_t	*r_suggestiveThemes;	// Leilei - mature content
+
+extern cvar_t	*r_lateImages;	// Leilei 
 
 extern cvar_t	*r_leidebug;	// Leilei - debug only!
 extern cvar_t	*r_leidebugeye;	// Leilei - debug only!
@@ -2259,7 +2266,7 @@ void	RB_CalcSpecularAlpha( unsigned char *alphas );
 void	RB_CalcSpecularAlphaNew( unsigned char *alphas );
 void 	RB_CalcGlowBlend( unsigned char *colors, int glowcol, int fx ); // leilei - rgbMod
 void 	RB_CalcUVColor( unsigned char *colors, int glowcol, int fx ); 	// leilei - rgbMod
-void 	RB_CalcNormalizeToAlpha( unsigned char *colors); 		// leilei - rgbMod 
+void 	RB_CalcNormalizeToAlpha( unsigned char *colors, int mode); 	// leilei - rgbMod 
 void	RB_CalcDiffuseColor( unsigned char *colors );
 void    RB_CalcMaterials( unsigned char *colors, int ambient, int diffuse, int specular, int emissive, int spechard, int alpha ); // leilei - materials
 void	RB_CalcWaveCoords( const waveForm_t *wf, float *texCoords, int x, int y ); // leilei - waves wavet 
@@ -2438,7 +2445,6 @@ void R_PostprocessingInit(void);
 void R_BrightScreen( void );
 void R_AltBrightnessInit( void );
 extern int softwaremode;
-extern int leifxmode;
 extern int voodootype; // 0 - none 1 - Voodoo Graphics 2 - Voodoo2, 3 - Voodoo Banshee/3, 4 - Voodoo4/5
 //extern int threedtype; // 0 - none 1 - no alpha modulation (rage) 2 - no blending functions (powervr1, mystique) 3 - no alphamod nor blending (virge)
 void R_AddParticles (void);

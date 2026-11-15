@@ -129,9 +129,11 @@ cvar_t	*r_uiFullScreen;
 cvar_t	*r_shadows;
 cvar_t	*r_flares;
 cvar_t	*r_mode;
+cvar_t	*r_forceMode; // leilei - forced mode
 cvar_t	*r_nobind;
 cvar_t	*r_singleShader;
 cvar_t	*r_roundImagesDown;
+cvar_t	*r_squareImages;	// leilei - square textures
 cvar_t	*r_colorMipLevels;
 cvar_t	*r_picmip;
 cvar_t	*r_iconmip;
@@ -212,7 +214,6 @@ cvar_t	*r_lightmapColorNorm;
 //cvar_t	*r_flaresSurfradii;
 cvar_t	*r_alternateBrightness;		// leilei - linux overbright fix
 cvar_t	*r_mockvr;		// Leilei - for debugging PVR only!
-cvar_t	*r_leifx;		// Leilei - leifx nostalgia filter
 cvar_t	*r_shadeMethod;		// Leilei
 cvar_t	*r_particles;		// Leilei - particle effects motif
 cvar_t	*r_particlesTex;	// Leilei - use external shaders for particles
@@ -222,6 +223,7 @@ cvar_t	*r_mdrPhysics;		// Leilei - mdr physics
 
 cvar_t	*r_skytess;	// leilei - lower detail of skies
 
+cvar_t	*r_lateImages;		// Leilei - loading images late to fix them
 cvar_t	*r_leidebug;		// Leilei - debug
 cvar_t	*r_leidebugeye;		// Leilei - eye debug
 
@@ -258,14 +260,6 @@ cvar_t	*glhw_software;  // 1 = Microsoft, 2 = SGI/Cosmo, 3 = Mesa, 4 = LLVMPipe 
 #ifdef USE_FALLBACK_GLSL
 extern const char *fallbackShader_brightness_vp;
 extern const char *fallbackShader_brightness_fp;
-extern const char *fallbackShader_leifx_dither_vp;
-extern const char *fallbackShader_leifx_dither_fp;
-extern const char *fallbackShader_leifx_filter_vp;
-extern const char *fallbackShader_leifx_filter_fp;
-extern const char *fallbackShader_leifx_gamma_vp;
-extern const char *fallbackShader_leifx_gamma_fp;
-extern const char *fallbackShader_leifx_vgasignal_vp;
-extern const char *fallbackShader_leifx_vgasignal_fp;
 #endif
 
 
@@ -565,7 +559,7 @@ void RB_TakeScreenshot(int x, int y, int width, int height, char *fileName)
 	memcount = linelen * height;
 
 	// gamma correct
-	if ( glConfig.deviceSupportsGamma && !r_alternateBrightness->integer) {
+	if ( glConfig.deviceSupportsGamma && (!r_alternateBrightness->integer || fix_pvr) ) {
 		R_GammaCorrect(allbuf + offset, memcount);
 	}
 
@@ -1055,6 +1049,9 @@ void GfxInfo_f( void )
 	ri.Printf( PRINT_ALL, "GL_MAX_TEXTURE_UNITS_ARB: %d\n", glConfig.numTextureUnits );
 	ri.Printf( PRINT_ALL, "\nPIXELFORMAT: color(%d-bits) Z(%d-bit) stencil(%d-bits)\n", glConfig.colorBits, glConfig.depthBits, glConfig.stencilBits );
 	ri.Printf( PRINT_ALL, "MODE: %d, %d x %d %s hz:", r_mode->integer, glConfig.vidWidth, glConfig.vidHeight, fsstrings[r_fullscreen->integer == 1] );
+	if (r_forceMode->integer)
+		ri.Printf( PRINT_ALL, "FORCED MODE MODE: %d", r_forceMode->integer );
+
 	if ( glConfig.displayFrequency ) {
 		ri.Printf( PRINT_ALL, "%d\n", glConfig.displayFrequency );
 	}
@@ -1113,6 +1110,9 @@ void GfxInfo_f( void )
 	}
 	if ( glConfig.hardwareType == GLHW_RIVA128 ) {
 		ri.Printf( PRINT_ALL, "HACK: riva128 approximations\n" );
+	}
+	if ( fix_pvr == 1 ) {
+		ri.Printf( PRINT_ALL, "HACK: powervr1 approximation\n" );
 	}
 	if ( r_finish->integer ) {
 		ri.Printf( PRINT_ALL, "Forcing glFinish\n" );
@@ -1175,6 +1175,7 @@ void R_Register( void )
 	r_ext_vertex_shader = ri.Cvar_Get( "r_ext_vertex_shader", "0", CVAR_ARCHIVE|CVAR_LATCH );
 	r_picmip = ri.Cvar_Get ("r_picmip", "1", CVAR_ARCHIVE | CVAR_LATCH );
 	r_roundImagesDown = ri.Cvar_Get ("r_roundImagesDown", "1", CVAR_ARCHIVE | CVAR_LATCH );
+	r_squareImages = ri.Cvar_Get ("r_squareImages", "0", CVAR_ARCHIVE | CVAR_LATCH );
 	r_colorMipLevels = ri.Cvar_Get ("r_colorMipLevels", "0", CVAR_LATCH );
 	ri.Cvar_CheckRange( r_picmip, 0, 16, qtrue );
 	r_detailTextures = ri.Cvar_Get( "r_detailtextures", "1", CVAR_ARCHIVE | CVAR_LATCH );
@@ -1198,6 +1199,7 @@ void R_Register( void )
 
 	r_mode = ri.Cvar_Get( "r_mode", "-2", CVAR_ARCHIVE | CVAR_LATCH ); // leilei - -2 is so convenient for modern day PCs
 #endif
+	r_forceMode = ri.Cvar_Get( "r_forceMode", "0", CVAR_LATCH ); // leilei - unarchived video mode to force, by default it doesn't. this mode is expected to be set via command-line, shortcut, and persist
 
 	r_fullscreen = ri.Cvar_Get( "r_fullscreen", "1", CVAR_ARCHIVE );
 	r_noborder = ri.Cvar_Get("r_noborder", "0", CVAR_ARCHIVE | CVAR_LATCH);
@@ -1332,7 +1334,6 @@ void R_Register( void )
 
 
 	r_mockvr = ri.Cvar_Get( "r_mockvr", "0" , CVAR_CHEAT);
-	r_leifx = ri.Cvar_Get( "r_leifx", "0" , CVAR_ARCHIVE | CVAR_LATCH);
 	r_shadeMethod = ri.Cvar_Get( "r_shadeMethod", "0" , CVAR_ARCHIVE);		// leilei - Alternative lightingDiffuse
 
 	r_skytess = ri.Cvar_Get( "r_skyTess", "8", CVAR_ARCHIVE );			// leilei - sky detail adjustment
@@ -1341,6 +1342,8 @@ void R_Register( void )
 	r_detailTextureLayers = ri.Cvar_Get( "r_detailtextureLayers", "0", CVAR_ARCHIVE | CVAR_LATCH ); // leilei - add more detail layers
 
 	r_suggestiveThemes = ri.Cvar_Get( "r_suggestiveThemes", "1" , CVAR_ARCHIVE | CVAR_LATCH);
+
+	r_lateImages = ri.Cvar_Get( "r_lateImages", "0" , CVAR_CHEAT);
 
 	r_leidebug = ri.Cvar_Get( "r_leidebug", "0" , CVAR_CHEAT);
 	r_particles = ri.Cvar_Get( "r_particles", "0" , CVAR_ARCHIVE | CVAR_LATCH);
@@ -1482,21 +1485,6 @@ void R_GLSL_Init(void)
 	Q_strncpyz(programVertexObjects[0], "glsl/sky_vp.glsl", sizeof(programVertexObjects[0]));
 	Q_strncpyz(programFragmentObjects[0], "glsl/sky_fp.glsl", sizeof(programFragmentObjects[0]));
 	tr.skyProgram = RE_GLSL_RegisterProgram("sky", (const char *)programVertexObjects, 1, (const char *)programFragmentObjects, 1);
-
-	Q_strncpyz(programVertexObjects[0], "glsl/leifx_dither_vp.glsl", sizeof(programVertexObjects[0]));
-	Q_strncpyz(programFragmentObjects[0], "glsl/leifx_dither_fp.glsl", sizeof(programFragmentObjects[0]));
-	tr.leiFXDitherProgram = RE_GLSL_RegisterProgram("leifx_dither", (const char *)programVertexObjects, 1, (const char *)programFragmentObjects, 1);
-#ifdef USE_FALLBACK_GLSL
-//	if (!tr.leiFXDitherProgram) // try fallback shader
-//	tr.leiFXDitherProgram = RE_GLSL_RegisterProgram("leifx_dither", fallbackShader_leifx_dither_vp, 1, fallbackShader_leifx_dither_fp, 1);
-#endif
-	Q_strncpyz(programVertexObjects[0], "glsl/leifx_gamma_vp.glsl", sizeof(programVertexObjects[0]));
-	Q_strncpyz(programFragmentObjects[0], "glsl/leifx_gamma_fp.glsl", sizeof(programFragmentObjects[0]));
-	tr.leiFXGammaProgram = RE_GLSL_RegisterProgram("leifx_gamma", (const char *)programVertexObjects, 1, (const char *)programFragmentObjects, 1);
-
-	Q_strncpyz(programVertexObjects[0], "glsl/leifx_filter_vp.glsl", sizeof(programVertexObjects[0]));
-	Q_strncpyz(programFragmentObjects[0], "glsl/leifx_filter_fp.glsl", sizeof(programFragmentObjects[0]));
-	tr.leiFXFilterProgram = RE_GLSL_RegisterProgram("leifx_filter", (const char *)programVertexObjects, 1, (const char *)programFragmentObjects, 1);
 
 	Q_strncpyz(programVertexObjects[0], "glsl/brightness_vp.glsl", sizeof(programVertexObjects[0]));
 	Q_strncpyz(programFragmentObjects[0], "glsl/brightness_fp.glsl", sizeof(programFragmentObjects[0]));

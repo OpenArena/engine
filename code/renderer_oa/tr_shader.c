@@ -37,9 +37,9 @@ static	shader_t*		hashTable[FILE_HASH_SIZE];
 #define MAX_SHADERTEXT_HASH		2048
 static char **shaderTextHashTable[MAX_SHADERTEXT_HASH];
 
-extern cvar_t 	*r_mockvr;
 
-extern int detailhack;
+
+extern int detailhack; //
 
 /*
 ================
@@ -473,7 +473,7 @@ static qboolean R_GLSL_LoadProgramRaw(glslProgram_t *program, const char *name, 
 	program->program = qglCreateProgramObjectARB();
 
 	/* vertex program */
-	for (i = 0, str = (const char *)programVertexObjects; i < numVertexObjects; i++, str += MAX_QPATH) {
+	for (i = 0, str = (char *)programVertexObjects; i < numVertexObjects; i++, str += MAX_QPATH) {
 		buffer_vp[i] = str;
 		size += sizeof(str)*32;
 		if (!buffer_vp[i]) {
@@ -510,7 +510,7 @@ static qboolean R_GLSL_LoadProgramRaw(glslProgram_t *program, const char *name, 
 	}
 
 	/* fragment program */
-	for (i = 0, str = (const char *)programFragmentObjects; i < numFragmentObjects; i++, str += MAX_QPATH) {
+	for (i = 0, str = (char *)programFragmentObjects; i < numFragmentObjects; i++, str += MAX_QPATH) {
 		buffer_fp[i] = str;
 		size += sizeof(str)*32;
 		if (!buffer_fp[i]) {
@@ -1505,8 +1505,6 @@ static int ShParseNum (const char *str)
 	return atol (str);
 }
 
-
-
 /*
 ===================
 ParseStage
@@ -1514,6 +1512,7 @@ ParseStage
 */
 extern	int		hackoperation; // leilei - for processing textures differently
 
+extern int ismaptexture;
 
 static qboolean ParseStage( shaderStage_t *stage, char **text )
 {
@@ -1521,22 +1520,24 @@ static qboolean ParseStage( shaderStage_t *stage, char **text )
 	char programName[MAX_QPATH];
 	char programVertexObjects[MAX_PROGRAM_OBJECTS][MAX_QPATH];
 	char programFragmentObjects[MAX_PROGRAM_OBJECTS][MAX_QPATH];
+	int frames = 1;
 	int numVertexObjects = 0;
 	int numFragmentObjects = 0;
 	int depthMaskBits = GLS_DEPTHMASK_TRUE, blendSrcBits = 0, blendDstBits = 0, atestBits = 0, depthFuncBits = 0;
 	qboolean depthMaskExplicit = qfalse;
 	hackoperation = 0; // reset
 	qboolean stageMipmaps = !shader.noMipMaps;
-
+	// if we have a hackOp override from elsewhere, pick that.
+	if (shader.hackOp && (fix_pvr == 1)) {hackoperation = shader.hackOp;
+		ri.Printf( PRINT_WARNING, "hackOp %i loaded for %s\n", hackoperation, shader.name);
+	}
 	stage->active = qtrue;
+	stage->hackOp = 0; // reset
+	
 	Com_Memset(programName, 0, sizeof(programName));
 
 	while ( 1 )
 	{
-	
-	
-
-		//stage->isBlend = 0;
 		token = COM_ParseExt( text, qtrue );
 		if ( !token[0] )
 		{
@@ -1813,6 +1814,7 @@ static qboolean ParseStage( shaderStage_t *stage, char **text )
 						return qfalse;
 					}
 					stage->bundle[bund].numImageAnimations++;
+				  	frames++;
 				}
 			}
 		}
@@ -1950,17 +1952,19 @@ static qboolean ParseStage( shaderStage_t *stage, char **text )
 			if ( !Q_stricmp( token, "add" ) ) {
 				blendSrcBits = GLS_SRCBLEND_ONE;
 				blendDstBits = GLS_DSTBLEND_ONE;
-
+				stage->hackOp = 1;
 			} else if ( !Q_stricmp( token, "filter" ) ) {
 				blendSrcBits = GLS_SRCBLEND_DST_COLOR;
 				blendDstBits = GLS_DSTBLEND_ZERO;
+				stage->hackOp = 3;
 			} else if ( !Q_stricmp( token, "blend" ) ) {
 				blendSrcBits = GLS_SRCBLEND_SRC_ALPHA;
 				blendDstBits = GLS_DSTBLEND_ONE_MINUS_SRC_ALPHA;
+				stage->hackOp = 0;
 			} else {
 				// complex double blends
 				blendSrcBits = NameToSrcBlendMode( token );
-
+				stage->hackOp = 0;
 				token = COM_ParseExt( text, qfalse );
 				if ( token[0] == 0 )
 				{
@@ -1970,8 +1974,6 @@ static qboolean ParseStage( shaderStage_t *stage, char **text )
 				blendDstBits = NameToDstBlendMode( token );
 			}
 			
-			stage->isBlend = 1;	// 2x2
-
 			// clear depth mask for blended surfaces
 			if ( !depthMaskExplicit )
 			{
@@ -2223,11 +2225,15 @@ static qboolean ParseStage( shaderStage_t *stage, char **text )
 			{
 				// normalize colors, but average color prior is alpha.
 				stage->rgbMod = CMOD_NORMALIZETOALPHA;
+				if (stage->rgbGen == CGEN_LIGHTING_DIFFUSE || stage->rgbGen == CGEN_VERTEX || stage->rgbGen == CGEN_IDENTITY_LIGHTING || stage->rgbGen == CGEN_MATERIAL  || stage->rgbGen == CGEN_WAVEFORM || stage->rgbGen == CGEN_VERTEX_LIT )
+					stage->rgbMod = CMOD_NORMALIZETOALPHALIGHTING;	// compensate
 			}
 			else if ( !Q_stricmp( token, "normtoalphafast" ) )
 			{
 				// normalize and use the first vert's color on whole surface, but average color prior is alpha.
 				stage->rgbMod = CMOD_NORMALIZETOALPHAFAST;
+				if (stage->rgbGen == CGEN_LIGHTING_DIFFUSE || stage->rgbGen == CGEN_VERTEX || stage->rgbGen == CGEN_IDENTITY_LIGHTING || stage->rgbGen == CGEN_MATERIAL  || stage->rgbGen == CGEN_WAVEFORM || stage->rgbGen == CGEN_VERTEX_LIT )
+					stage->rgbMod = CMOD_NORMALIZETOALPHALIGHTING;	// compensate
 			}
 			else if ( !Q_stricmp( token, "lighting" ) )
 			{
@@ -2352,6 +2358,16 @@ static qboolean ParseStage( shaderStage_t *stage, char **text )
 			hackoperation = 4;
 			continue;
 		}
+		else if ( !Q_stricmp( token, "rgbtoalpha-ob" ) )
+		{
+			hackoperation = 11;
+			continue;
+		}
+		else if ( !Q_stricmp( token, "rgbtoalpha-w" ) )
+		{
+			hackoperation = 12;
+			continue;
+		}
 		else
 		{
 			ri.Printf( PRINT_WARNING, "WARNING: unknown parameter '%s' in shader '%s'\n", token, shader.name );
@@ -2401,10 +2417,59 @@ static qboolean ParseStage( shaderStage_t *stage, char **text )
 					   atestBits | 
 					   depthFuncBits;
 
+	// leilei - powervr compatibility fixing - load the texture late to fix it
+	//	hackoperation = 2;
 
+// Old method wasn't very good
+/*
+	if (fix_pvr && r_lateImages->integer)
+	{
+		int i = 0;
+
+		if (hackoperation == 1 && // if we're modulating the additive, we should take that 
+		(stage->rgbGen = CGEN_VERTEX || stage->rgbGen == CGEN_ENTITY)) // to the alpha with a rgbMod
+				stage->rgbMod = CMOD_NORMALIZETOALPHA;
+
+		for(i=0;i<frames;i++){
+			if (lmg[i].init==1)
+				{
+				//if (stage->bundle[lmg[i].bund].isLightmap) hackoperation =2; // abort!
+
+		
+				if (blendSrcBits == GLS_SRCBLEND_SRC_ALPHA || (shader.sort == SS_SEE_THROUGH)|| (shader.sort == SS_FOG))
+					hackoperation = 0; // try to leave alphas aline
+				
+				if (ismaptexture && ((shader.sort == SS_OPAQUE) || (shader.sort == SS_ENVIRONMENT)))
+					hackoperation = 2; // kill alpha if we don't blend.
+				
+				if ((shader.sort == SS_BLEND1) || (shader.sort == SS_BLEND2) || (shader.sort == SS_BLEND3)|| (shader.sort == SS_BLEND0))
+					hackoperation = 1;		// it's an add.
+		
+				if (blendSrcBits == GL_ONE && blendDstBits == GL_ONE) hackoperation = 1;
+				if (blendSrcBits == GL_ONE && blendDstBits == GL_ZERO) hackoperation = 1;	// marks
+				if (blendDstBits == GL_ONE && blendSrcBits == GL_ZERO) hackoperation = 1;	// marks
+		
+				if (blendSrcBits == GLS_SRCBLEND_DST_COLOR && blendDstBits == GLS_DSTBLEND_ZERO) 
+					hackoperation = 3; // filter
+		
+				if ((blendSrcBits == GLS_SRCBLEND_DST_COLOR) && (blendDstBits == GLS_DSTBLEND_SRC_COLOR))
+					hackoperation = 4; // modulate
+
+				if (stage->hackOp)
+					hackoperation = stage->hackOp;
+		
+				stage->bundle[lmg[i].bund].image[i] = R_FindImageFile( lmg[i].name, lmg[i].type, lmg[i].flags );
+				if ( !stage->bundle[lmg[i].bund].image[i] )
+					{
+					ri.Printf( PRINT_WARNING, "WARNING: R_FindImageFile could not find '%s' in shader '%s'\n", token, shader.name );
+					return qfalse;
+					}
+			}
+		}
+	}
+*/
 	return qtrue;
 }
-
 
 extern	int		hackoperation;
 extern int ismaptexture;
@@ -2842,7 +2907,6 @@ static qboolean ParseShader( char **text )
 {
 	char *token;
 	int s;
-
 	s = 0;
 
 	token = COM_ParseExt( text, qtrue );
@@ -3099,6 +3163,12 @@ static qboolean ParseShader( char **text )
 			ParseSort( text );
 			continue;
 		}
+		// leilei - no collapsing for vertex
+		else if ( !Q_stricmp( token, "nocollapse" ) )
+		{
+			shader.noCollapse = qtrue;
+			continue;
+		}
 		else
 		{
 			ri.Printf( PRINT_WARNING, "WARNING: unknown general shader parameter '%s' in '%s'\n", token, shader.name );
@@ -3160,11 +3230,6 @@ static void ComputeStageIteratorFunc( void )
 	{
 		return;
 	}
-
-	if (r_leifx->integer)	// try not to use the multitexture shaders so we can blend
-		return; 	// lightmaps with a different dithering table
-
-
 
 	//
 	// see if this can go into the vertex lit fast path
@@ -3285,16 +3350,13 @@ static qboolean CollapseMultitexture( void ) {
 		return qfalse;
 	}
 
-	if (r_leifx->integer > 1)
-		return qfalse; // don't do this for leifx mode
-
 	// make sure both stages are active
 	if ( !stages[0].active || !stages[1].active ) {
 		return qfalse;
 	}
 
 	// on voodoo2, don't combine different tmus
-	if ( glConfig.driverType == GLDRV_VOODOO || r_leifx->integer ) {
+	if ( glConfig.driverType == GLDRV_VOODOO ) {
 		if ( stages[0].bundle[0].image[0]->TMU ==
 			 stages[1].bundle[0].image[0]->TMU ) {
 			return qfalse;
@@ -3603,10 +3665,11 @@ static void VertexLightingCollapse( void ) {
 				bestStage = pStage;
 			}
 		}
-
+		stages[0].hackOp = 2; // leilei - if it's opaque we definitely need the alpha gone if there is any.
 		stages[0].bundle[0] = bestStage->bundle[0];
 		stages[0].stateBits &= ~( GLS_DSTBLEND_BITS | GLS_SRCBLEND_BITS );
 		stages[0].stateBits |= GLS_DEPTHMASK_TRUE;
+
 		if ( shader.lightmapIndex == LIGHTMAP_NONE ) {
 			stages[0].rgbGen = CGEN_LIGHTING_DIFFUSE;
 		} else {
@@ -3689,39 +3752,6 @@ static shader_t *FinishShader( void ) {
 		if ( !pStage->active ) {
 			break;
 		}
-
-#ifdef GLSL_TEXTURES
-		// Try to use leifx dither here instead of postprocess for more authentic overdraw artifacts
-		if (r_leifx->integer > 1)
-		{		
-			
-			if (pStage->isBlend == 1){
-			pStage->program = RE_GLSL_RegisterProgram("leifxify2", "glsl/leifxify2_vp.glsl", 1, "glsl/leifxify2_fp.glsl", 1);	// 2x2 dither blend for vertex colors, 4x4 for texture
-			ri.Printf( PRINT_DEVELOPER, "picking blended\n");
-			}
-			else
-			pStage->program = RE_GLSL_RegisterProgram("leifxify", "glsl/leifxify2_vp.glsl", 1, "glsl/leifxify_fp.glsl", 1);		// 4x4 dither blend for both color and texture
-			pStage->isGLSL=1;
-		}
-
-		// Mockvr faking of the filtering and alpha precision of PCX2 cards
-		if ((r_mockvr->integer > 1))
-		{		
-			pStage->program = RE_GLSL_RegisterProgram("leivrify", "glsl/leivrify_vp.glsl", 1, "glsl/leivrify_fp.glsl", 1);
-			
-			pStage->isGLSL=1;
-
-			// pass texture width/height (filtering etc)
-			if(!pStage->imgWidth) pStage->imgWidth = 128;
-			if(!pStage->imgHeight) pStage->imgHeight = 128;
-		//	 R_GLSL_SetUniform_u_ScreenSizeX(pStage->program, pStage->imgWidth);
-		//	 R_GLSL_SetUniform_u_ScreenSizeY(pStage->program, pStage->imgHeight);
-		//	 R_GLSL_SetUniform_u_ScreenToNextPixelX(pStage->program, (float)1.0/(float)pStage->imgWidth);
-		//	 R_GLSL_SetUniform_u_ScreenToNextPixelY(pStage->program, (float)1.0/(float)pStage->imgHeight);
-	
-		}
-
-#endif	// GLSL_TEXTURES
 
     // check for a missing texture
 		if ( !pStage->bundle[0].image[0] ) {
@@ -3835,7 +3865,7 @@ static shader_t *FinishShader( void ) {
 	//
 	// if we are in r_vertexLight mode, never use a lightmap texture
 	//
-	if ( stage > 1 && ( (r_vertexLight->integer && !r_uiFullScreen->integer) || glConfig.hardwareType == GLHW_PERMEDIA2 ) ) {
+	if ( stage > 1 && ( (!shader.noCollapse && ((fix_pvr || r_vertexLight->integer)) && !r_uiFullScreen->integer) || glConfig.hardwareType == GLHW_PERMEDIA2 ) ) {
 		VertexLightingCollapse();
 		stage = 1;
 		hasLightmapStage = qfalse;
@@ -3844,7 +3874,6 @@ static shader_t *FinishShader( void ) {
 	//
 	// look for multitexture potential
 	//
-	if (!r_leifx->integer)
 	if ( stage > 1 && CollapseMultitexture() ) {
 		stage--;
 	}
@@ -4877,6 +4906,8 @@ static void CreateInternalShaders( void ) {
 	stages[0].rgbGen = CGEN_VERTEX;
 	stages[0].alphaGen = AGEN_VERTEX;
  	stages[0].stateBits = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE;
+	if (fix_pvr==1)	
+ 	stages[0].stateBits = GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_DST_ALPHA;
 	tr.coneShader = FinishShader();
 }
 

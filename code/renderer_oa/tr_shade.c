@@ -762,7 +762,7 @@ static void ProjectDlightTexture( void ) {
 		return;
 	}
 #endif
-	if ( !r_vertexLight->integer ) 
+	if ( !r_vertexLight->integer && !fix_pvr ) 
 	ProjectDlightTexture_scalar();
 }
 
@@ -1064,10 +1064,13 @@ static void ComputeColors( shaderStage_t *pStage )
 			RB_CalcUVColor( ( unsigned char * ) tess.svars.colors, pStage->rgbModCol, pStage->rgbModMode );
 			break;
 		case CMOD_NORMALIZETOALPHA:
-			RB_CalcNormalizeToAlpha( ( unsigned char * ) tess.svars.colors );
+			RB_CalcNormalizeToAlpha( ( unsigned char * ) tess.svars.colors, 0 );
 			break;
 		case CMOD_NORMALIZETOALPHAFAST: // TODO: use first vert
-			RB_CalcNormalizeToAlpha( ( unsigned char * ) tess.svars.colors );
+			RB_CalcNormalizeToAlpha( ( unsigned char * ) tess.svars.colors, 1 );
+			break;
+		case CMOD_NORMALIZETOALPHALIGHTING:
+			RB_CalcNormalizeToAlpha( ( unsigned char * ) tess.svars.colors, 2 );
 			break;
 		case CMOD_OPAQUE:
 			for ( i = 0; i < tess.numVertexes; i++ ) 
@@ -1525,7 +1528,6 @@ static void RB_IterateStagesGeneric( shaderCommands_t *input )
 	
 		if ( pStage->bundle[1].image[0] != 0 )
 		{
-	if (!r_leifx->integer)
 			DrawMultitextured( input, stage );
 		}
 		else

@@ -888,6 +888,7 @@ of OpenGL
 */
 void GLimp_Init( void )
 {
+	int rmode;
 	r_allowSoftwareGL = ri.Cvar_Get( "r_allowSoftwareGL", "0", CVAR_LATCH );
 	r_sdlDriver = ri.Cvar_Get( "r_sdlDriver", "", CVAR_ROM );
 	r_allowResize = ri.Cvar_Get( "r_allowResize", "0", CVAR_ARCHIVE | CVAR_LATCH );
@@ -905,21 +906,34 @@ void GLimp_Init( void )
 
 	ri.Sys_GLimpInit( );
 
+	rmode = r_mode->integer;
+
+	if (r_forceMode->integer)	// leilei - if we've specified a force mode, we use that mode instead and ignore the rmode cvar
+	{
+		forceMode = r_forceMode->integer;
+		rmode = forceMode;
+	}
+
+	if (forceMode)	// for the one persisting the games changed
+	{
+		rmode = forceMode;
+	}
+
 	// Create the window and set up the context
-	if(GLimp_StartDriverAndSetMode(r_mode->integer, r_fullscreen->integer, r_noborder->integer))
+	if(GLimp_StartDriverAndSetMode(rmode, r_fullscreen->integer, r_noborder->integer))
 		goto success;
 
 	// Try again, this time in a platform specific "safe mode"
 	ri.Sys_GLimpSafeInit( );
 
-	if(GLimp_StartDriverAndSetMode(r_mode->integer, r_fullscreen->integer, qfalse))
+	if(GLimp_StartDriverAndSetMode(rmode, r_fullscreen->integer, qfalse))
 		goto success;
 
 	// Finally, try the default screen resolution
-	if( r_mode->integer != R_MODE_FALLBACK )
+	if( rmode != R_MODE_FALLBACK )
 	{
 		ri.Printf( PRINT_ALL, "Setting r_mode %d failed, falling back on r_mode %d\n",
-				r_mode->integer, R_MODE_FALLBACK );
+				rmode, R_MODE_FALLBACK );
 
 		if(GLimp_StartDriverAndSetMode(R_MODE_FALLBACK, qfalse, qfalse))
 			goto success;
@@ -976,10 +990,17 @@ success:
 	{
 		fix_pvr = 1;
 		ri.Cvar_Set( "videoflags", 	"0" );	// allow vertexlighting
-		ri.Cvar_Set( "r_vertexlight", 	"1" );  // lightmaps cannot blend
+		//ri.Cvar_Set( "r_vertexlight", 	"1" );  // lightmaps cannot blend
 		ri.Cvar_Set( "r_noportals", 	"1" );	// portals can't be cut
 		ri.Cvar_Set( "cg_marks", 	"0" );	// too many of these in one place can cause a crash
 		ri.Printf( PRINT_ALL, "@@@@@ PowerVR PCX1/PCX2 DETECTED - Trying to fix @@@@@\n" );
+	}
+	if ( strstr( glConfig.renderer_string, "Matrox Mystique" ) || strstr( glConfig.renderer_string, "Matrox G100A" ) )
+	{
+		fix_pvr = 1;
+		ri.Cvar_Set( "videoflags", 	"0" );	// allow vertexlighting
+		//ri.Cvar_Set( "r_vertexlight", 	"1" );  // lightmaps cannot blend
+		ri.Printf( PRINT_ALL, "@@@@@ Matrox Mystique DETECTED - Trying to fix @@@@@\n" );
 	}
 #endif
 

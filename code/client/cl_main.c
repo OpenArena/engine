@@ -136,6 +136,9 @@ char				cl_reconnectArgs[MAX_OSPATH];
 char				cl_oldGame[MAX_QPATH];
 qboolean			cl_oldGameSet;
 
+// leilei - force video mode - define it here, so it can persist between renderer/game changes
+int forceMode; 
+
 // Structure containing functions exported from refresh DLL
 refexport_t	re;
 #ifdef USE_RENDERER_DLOPEN

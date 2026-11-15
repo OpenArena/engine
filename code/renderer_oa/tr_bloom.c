@@ -74,7 +74,7 @@ static struct {
 
 
 extern int	force32upload;
-int		leifxmode;
+int		leifxmode;	// TODO: Rename
 int		leifxpass;
 int		fakeit = 0;
 
@@ -606,22 +606,8 @@ static void R_Bloom_RestoreScreen_Postprocessed( void )
 #ifdef GLSL_POSTPROCESSING
 	glslProgram_t	*program = NULL;
 	if (leifxmode) {
-		if (leifxmode == 1) {
-			if (vertexShaders) R_GLSL_UseProgram(tr.leiFXDitherProgram);
-			program=tr.programs[tr.leiFXDitherProgram];
-		}
-		if (leifxmode == 2) {
-			if (vertexShaders) R_GLSL_UseProgram(tr.leiFXGammaProgram);
-			program=tr.programs[tr.leiFXGammaProgram];
-		}
-		if (leifxmode == 3) {
-			if (vertexShaders) R_GLSL_UseProgram(tr.leiFXFilterProgram);
-			program=tr.programs[tr.leiFXFilterProgram];
-		}
-		if (leifxmode == 666) {
-			if (vertexShaders) R_GLSL_UseProgram(tr.BrightnessProgram);
-			program=tr.programs[tr.BrightnessProgram];
-		}
+		if (vertexShaders) R_GLSL_UseProgram(tr.BrightnessProgram);
+		program=tr.programs[tr.BrightnessProgram];
 	}
 	else {
 		if (vertexShaders) R_GLSL_UseProgram(tr.postprocessingProgram);
@@ -1048,40 +1034,6 @@ void R_LeiFX_Stupid_Hack (void)
 void R_LeiFXPostprocessDitherScreen( void )
 {
 #ifdef GLSL_POSTPROCESSING
-	if( !r_leifx->integer)
-		return;
-	if ( backEnd.doneleifx)
-		return;
-	if ( !vertexShaders )
-		return;		// leilei - cards without support for this should not ever activate this
-//	if ( !backEnd.doneSurfaces )
-//		return;
-//	backEnd.doneleifx = qtrue;
-	if( !postproc.started ) {
-		force32upload = 1;
-		R_Postprocess_InitTextures();
-		if( !postproc.started )
-			return;
-	}
-
-	if ( !backEnd.projection2D )
-		RB_SetGL2D();
-
-//	postprocess = 1;
-
-	leifxmode = 1;
-
-	// The stupidest hack in america
-	R_LeiFX_Stupid_Hack();
-
-
-	if (r_leifx->integer > 1) {
-		leifxmode = 1;			// reduct and dither - 1 pass
-		R_Postprocess_BackupScreen();
-		R_Bloom_RestoreScreen_Postprocessed();
-	}
-
-	force32upload = 0;
 #endif
 }
 
@@ -1089,57 +1041,6 @@ void R_LeiFXPostprocessDitherScreen( void )
 void R_LeiFXPostprocessFilterScreen( void )
 {
 #ifdef GLSL_POSTPROCESSING
-	if( !r_leifx->integer)
-		return;
-	if ( backEnd.doneleifx)
-		return;
-	if ( !vertexShaders )
-		return;		// leilei - cards without support for this should not ever activate this
-//	if ( !backEnd.doneSurfaces )
-//		return;
-	if( !postproc.started ) {
-		force32upload = 1;
-		R_Postprocess_InitTextures();
-		if( !postproc.started )
-			return;
-	}
-
-	if ( !backEnd.projection2D ) {
-		RB_SetGL2D();
-	}
-	force32upload = 1;
-
-//	postprocess = 1;
-
-	/*	if (r_leifx->integer == 3){
-			leifxmode = 2;			// gamma - 1 pass
-		// The stupidest hack in america
-		R_LeiFX_Stupid_Hack();
-			R_Postprocess_BackupScreen();
-			R_Bloom_RestoreScreen_Postprocessed();
-			}
-	*/						// Gamma disabled because r_alternateBrightness 2 makes it redundant now.
-	if (r_leifx->integer > 3) {
-		leifxmode = 3;			// filter - 4 pass
-		// The stupidest hack in america
-		R_LeiFX_Stupid_Hack();
-		leifxpass = 0;
-		R_Postprocess_BackupScreen();
-		R_Bloom_RestoreScreen_Postprocessed();
-		leifxpass = 1;
-		R_Postprocess_BackupScreen();
-		R_Bloom_RestoreScreen_Postprocessed();
-		leifxpass = 2;
-		R_Postprocess_BackupScreen();
-		R_Bloom_RestoreScreen_Postprocessed();
-		leifxpass = 3;
-		R_Postprocess_BackupScreen();
-		R_Bloom_RestoreScreen_Postprocessed();
-	}
-	backEnd.doneleifx = qtrue;
-
-	force32upload = 0;
-
 #endif
 }
 
@@ -1196,7 +1097,7 @@ void R_BrightItUp (int dst, int src, float intensity)
 void R_BrightScreen( void )
 {
 	int mode = 0;	// 0 = none; 1 = blend; 2 = shader
-	if( !r_alternateBrightness->integer)
+	if( !r_alternateBrightness->integer || fix_pvr)
 		return;
 	if ( backEnd.doneAltBrightness)
 		return;

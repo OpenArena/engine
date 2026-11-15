@@ -26,7 +26,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <altivec.h>
 #endif
 
-
+// e
 
 
 
@@ -165,7 +165,6 @@ leilei - for tcmod swap, probably useful for DXT formats
 */
 void RB_CalcSwapCoords( float *st )
 {
-	float p;
 	texModInfo_t tmi;
 
 	tmi.matrix[0][0] = 1;
@@ -747,16 +746,14 @@ Autosprite but all the sprites appear where normals go
 */
 
 static void Autosprite3Deform( void ) {
-	int		i, v;
-	int		oldVerts, oldIndexes;
-	float	*xyz;
-	vec3_t	mid, delta;
+	int		i;
+	int	oldIndexes;
+	vec3_t	mid;
 	float	radius;
 	vec3_t	left, up;
 	vec3_t	temp;
 	vec3_t	leftDir, upDir;
 
-	oldVerts = tess.numVertexes;
 	oldIndexes = tess.numIndexes;
 	tess.numVertexes = 0;
 	tess.numIndexes = 0;
@@ -771,7 +768,6 @@ static void Autosprite3Deform( void ) {
 
 	temp[0] = temp[1] = temp[2] = 0;
 	for (i = 0 ; i < oldIndexes ; i+=3) {
-		v = i * 3;  
 		VectorCopy( tess.xyz[tess.indexes[i]], mid );
 		radius = 8;
 		VectorScale( leftDir, radius, left );
@@ -804,26 +800,8 @@ static void RB_CullDeform( deformStage_t *ds  ) {
 	}
 }
 
-/*
-=====================
-TessDeform
-
-Makes new subdivided triangle surfaces
-NOT YET DONE
-=====================
-*/
-/*
-static void TessDeform( void ) {
-
-
-
-}
-
-*/
-
-
 // Spawn particles from the midpoint.
-
+/*
 static void RB_LFX_Test( void ) {
 	int		i;
 	int		oldVerts;
@@ -894,24 +872,18 @@ static void RB_LFX_Test( void ) {
 	}
 }
 
-
+*/
 void RB_LFXTest( deformStage_t *ds )
 {
 	int i;
 	float timstep;
 	vec3_t	offset;
-	vec3_t	sprOrg, sprVel, dir;
+	vec3_t	sprOrg;
 	float	*xyz = ( float * ) tess.xyz;
 	float	*normal = ( float * ) tess.normal;
-	float	*colors = ( float * ) tess.vertexColors;
-	vec3_t upn = {0, 0, 1};
 	float itsup;
-	float bottom, top;
-	int f;
 	timstep = sin(tess.shaderTime*64);
 	if (timstep >= 0.1) return;
-//	if (random() > 0.74f) return; // try to limit
-	vec3_t cv, mid;
 	{
 		vec4_t blah, blah2, blah3, blah4, blah5;
 		blah[0]=0.4f;	// rgba color
@@ -928,29 +900,13 @@ void RB_LFXTest( deformStage_t *ds )
 			offset[0] = 0;
 			offset[1] = 0;
 			offset[2] = 16;
-		//itsup = normal[0]*upn[0] + normal[1]*upn[1] + normal[2]*upn[2];
-		itsup = normal[2];
-		//if (itsup<0.9) continue;
-	//	sprOrg[0] = DotProduct (backEnd.currentEntity->e.axis[0], xyz);
-	//	sprOrg[1] = DotProduct (backEnd.currentEntity->e.axis[1], xyz);
-	//	sprOrg[2] = DotProduct (backEnd.currentEntity->e.axis[2], xyz);
-		sprOrg[1] = backEnd.currentEntity->e.origin[1] + xyz[1];
-		sprOrg[2] = backEnd.currentEntity->e.origin[2] + xyz[2];
-		sprOrg[0] = backEnd.currentEntity->e.origin[0] + xyz[0];
-//		sprOrg[0] = DotProduct (backEnd.currentEntity->e.axis[0], xyz);
-//		sprOrg[1] = DotProduct (backEnd.currentEntity->e.axis[1], xyz);
-//		sprOrg[2] = DotProduct (backEnd.currentEntity->e.axis[2], xyz);
-		//sprOrg[1] = backEnd.currentEntity->e.origin[1] + xyz[1];
-	//	sprOrg[2] = backEnd.currentEntity->e.origin[2] + xyz[2];
-		//VectorSubtract (xyz, backEnd.currentEntity->e.axis[0], sprOrg);
-	//	VectorMA(sprOrg, 1.0, backEnd.currentEntity->e.axis[0], sprOrg);
-		if ((itsup>0.7f) && (random() > 0.99f)){  // Debug Splash
-			//R_LFX_Burst (sprOrg, offset, 22, 266, blah, blah, blah, blah, blah, 1, 1900, 5, 7);
-			//R_LFX_Burst (sprOrg, offset, 11, 266, blah, blah2, blah3, blah4, blah5, 1, 120, 2, 1);
-			if (random() < 0.2)
-			R_LFX_Burst (sprOrg, offset, 1, 166, blah, blah2, blah3, blah4, blah5, 1, 120, 2,7);
-
-			//R_LFX_Spark (sprOrg, offset, 134, 4, blah, blah2, blah3, blah4, blah5, 7, 136, 0.12f, 1);
+			itsup = normal[2];
+			sprOrg[1] = backEnd.currentEntity->e.origin[1] + xyz[1];
+			sprOrg[2] = backEnd.currentEntity->e.origin[2] + xyz[2];
+			sprOrg[0] = backEnd.currentEntity->e.origin[0] + xyz[0];
+			if ((itsup>0.7f) && (random() > 0.99f)){  // Debug Splash
+				if (random() < 0.2)
+				R_LFX_Burst (sprOrg, offset, 1, 166, blah, blah2, blah3, blah4, blah5, 1, 120, 2,7);
 
 			}
 		}
@@ -1006,9 +962,6 @@ void RB_DeformTessGeometry( void ) {
 			case DEFORM_CULL:
 				RB_CullDeform( ds );
 				break;
-	//		case DEFORM_TESS:
-	//			TessDeform();
-	//			break;
 			case DEFORM_TEXT0:
 			case DEFORM_TEXT1:
 			case DEFORM_TEXT2:
@@ -1982,25 +1935,13 @@ static void RB_GlowBlend( unsigned char *colors, int glowcol, int fx )
 static void RB_UVColor( unsigned char *colors, int glowcol, int fx )
 {
 	int				i;
-	float			*v, *normal;
+	float			*v;
 	float			incoming;
-	vec3_t			lightDir;
-	vec3_t			directedLight;
 	float			*texc;
-	vec3_t			col;
-
 	int				numVertexes;
 	vec3_t		newcol;
 
-	directedLight[0] = (glowcol >> 16) & 0xFF;
-	directedLight[1] = (glowcol >> 8 ) & 0xFF;
-	directedLight[2] = glowcol & 0xFF;
-	
-
-	VectorCopy( backEnd.or.viewOrigin, lightDir );
-
 	v = tess.xyz[0];
-	normal = tess.normal[0];
 	texc = (float*) tess.texCoords[0];
 
 	numVertexes = tess.numVertexes;
@@ -2284,31 +2225,59 @@ void RB_CalcUVColor( unsigned char *colors, int glowcol, int fx )
 
 
 // normalize colors but alpha has the intensity of the colors.
-void RB_CalcNormalizeToAlpha( unsigned char *colors)
+// this is primarily used to adapt additive-blended effects into an alpha-modulated alpha blended effect
+// for hardware without the proper blending functions (i.e. PowerVR, Mystique)
+void RB_CalcNormalizeToAlpha( unsigned char *colors, int mode)
 {
 	int				i;
-	float			*v, *normal;
+	float			*v;
 	int				numVertexes;
+	float unover = 1;
+	if ((tr.identityLight<1))	// overbright compensate mode
+		unover = 1.75f;
+	if (unover<1)unover=1;
+//	ri.Printf( PRINT_WARNING, "unover=%f identitylight=%f\n", unover, tr.identityLight );
+//	if ((tr.identityLight<1) && mode == 2)	// overbright compensate mode
 
 	v = tess.xyz[0];
-	normal = tess.normal[0]; // do we even need this
-
 	numVertexes = tess.numVertexes;
-	for (i = 0 ; i < numVertexes ; i++, v += 4, normal += 4) {
 
-		colors[i*4+3] = LUMA(colors[i*4+0], colors[i*4+1], colors[i*4+2]); 
-		// leilei - boost it up a little more to fight pvr1's subtractive modulation
-		//colors[i*4+3] = pow(colors[i*4+3]/255,0.7f)*255;
-		{
-			int		max;
-	
-			max = colors[i*4+0] > colors[i*4+1] ? colors[i*4+0] : colors[i*4+1];
-			max = max > colors[i*4+2] ? max : colors[i*4+2];
-			max += 1;
-			colors[i*4+0] = colors[i*4+0] * 255 / max;
-			colors[i*4+1] = colors[i*4+1] * 255 / max;
-			colors[i*4+2] = colors[i*4+2] * 255 / max;
-
+	if (mode == 1) // first vert's color
+	{
+		vec3_t col;
+		int		max;
+		max = colors[0*4+0] > colors[0*4+1] ? colors[0*4+0] : colors[0*4+1];
+		max = max > colors[0*4+2] ? max : colors[0*4+2];
+		max += 1;
+		col[0] = colors[0*4+0] * 255 / max;
+		col[1] = colors[0*4+1] * 255 / max;
+		col[2] = colors[0*4+2] * 255 / max;
+		col[3] = LUMA(colors[0*4+0]*unover, colors[0*4+1]*unover, colors[0*4+2]*unover); 
+		if (col[3] > 255) col[3] = 255;
+		for (i = 0 ; i < numVertexes ; i++, v += 4) {
+			{
+				colors[i*4+0] = col[0]; 
+				colors[i*4+1] = col[1]; 
+				colors[i*4+2] = col[2]; 
+				colors[i*4+3] = col[3]; 
+			}
+		}
+	}
+	else	// all vert's colors to alpha
+	{
+		for (i = 0 ; i < numVertexes ; i++, v += 4) {
+			colors[i*4+3] = LUMA(colors[i*4+0]*unover, colors[i*4+1]*unover, colors[i*4+2]*unover); 
+			if (colors[i*4+3] > 255) colors[i*4+3] = 255;
+			{
+				int		max;
+		
+				max = colors[i*4+0] > colors[i*4+1] ? colors[i*4+0] : colors[i*4+1];
+				max = max > colors[i*4+2] ? max : colors[i*4+2];
+				max += 1;
+				colors[i*4+0] = colors[i*4+0] * 255 / max;
+				colors[i*4+1] = colors[i*4+1] * 255 / max;
+				colors[i*4+2] = colors[i*4+2] * 255 / max;
+			}
 		}
 	}
 }
@@ -2663,9 +2632,6 @@ void RB_CalcEyes( float *st, qboolean theothereye)
 
 	VectorCopy(backEnd.or.viewOrigin, stareat);
 
-
-
-
 	// transform the direction to local space
 //	VectorNormalize( staree );
 //	stareat[0] = DotProduct( staree, backEnd.currentEntity->e.axis[0] );
@@ -2674,8 +2640,6 @@ void RB_CalcEyes( float *st, qboolean theothereye)
 //	VectorNormalize( stareat );
 	v = tess.xyz[0];
 	normal = tess.normal[0];
-
-
 
 	//VectorCopy(lightOrigin, eyepos);
 	//normal = backEnd.currentEntity.eyepos[0];
@@ -2688,6 +2652,12 @@ void RB_CalcEyes( float *st, qboolean theothereye)
 	VectorCopy(backEnd.currentEntity->e.eyelook, stareat);
 
 
+	// if there is nowhere to stare, don't.
+	if (!stareat[0] && !stareat[1] && !stareat[2])
+		return;
+	if (!eyepos[0] && !eyepos[1] && !eyepos[2])
+		return;
+
 	// We need to adjust the stareat vectors to local coordinates
 
 
@@ -2697,66 +2667,23 @@ void RB_CalcEyes( float *st, qboolean theothereye)
 	stareat[1] = DotProduct( temp, backEnd.currentEntity->e.axis[1] );
 	stareat[2] = DotProduct( temp, backEnd.currentEntity->e.axis[2] );
 
-
-
-
-// debug light positions
-if (r_leidebugeye->integer == 2)
-	{
-	vec3_t	temp;
-	vec3_t	temp2;
-
-
-	VectorCopy(eyepos, temp);
-	VectorCopy(backEnd.currentEntity->e.eyelook, temp2);
-//	VectorCopy(backEnd.currentEntity->e.eyelook, stareat);
-
-	ri.Printf( PRINT_WARNING, "EYES %f %f %f--\nVieworigin:%f %f %f \nEye look desired:%f %f %f\n", temp[0], temp[1], temp[2], backEnd.or.viewOrigin[0], backEnd.or.viewOrigin[1], backEnd.or.viewOrigin[2], stareat[0], stareat[1], stareat[2] );
-
-
-	VectorNormalize(temp2);
-
-	GL_Bind( tr.whiteImage );
-	qglColor3f (1,1,1);
-	qglDepthRange( 0, 0 );	// never occluded
-	GL_State( GLS_POLYMODE_LINE | GLS_DEPTHMASK_TRUE );
-	qglBegin (GL_LINES);
-	qglVertex3fv (eyepos);
-	qglVertex3fv (stareat);
-	qglEnd ();
-	qglDepthRange( 0, 1 );
-	}
-
-
 	for (i = 0 ; i < tess.numVertexes ; i++, v += 4, normal += 4, st += 2 ) 
 	{
 		// Base eye position
 		VectorSubtract (backEnd.or.viewOrigin, v, viewer);
-		//VectorSubtract (backEnd.currentEntity->e.eyepos[0], v, viewer);
 
 		VectorSubtract (eyepos, v, viewer);
 
 		VectorNormalizeFast (viewer);
 
-		
-
 		d = DotProduct (normal, viewer);
 		d = d * 0.01f;	// only have a slight normal
-		//d = r_leidebug->value;
 
-		//d = 1;
 		// Stuff to look at
-
-
-		//VectorSubtract (backEnd.currentEntity->e.eyelook, v, stare);
-
 		if (r_leidebugeye->integer==1)
 		VectorSubtract (backEnd.or.viewOrigin, v, stare);
 		else if (r_leidebugeye->integer==3)
 		VectorSubtract (stareat, v, stare);
-
-
-
 
 		VectorSubtract (stareat, v, stare);
 		VectorNormalizeFast (stare);
@@ -2769,8 +2696,6 @@ if (r_leidebugeye->integer == 2)
 			stare[idk] /=  22;
 		}		
 		VectorAdd(viewer, stare, viewer);
-		
-	
 		reflected[0] = normal[0]*2*d - viewer[0];
 		reflected[1] = normal[1]*2*d - viewer[1];
 		reflected[2] = normal[2]*2*d - viewer[2];

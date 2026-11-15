@@ -1405,6 +1405,7 @@ typedef enum _flag_status {
 // leilei - for parseext shader fixing for 96-97 3d cards
 extern int fix_pvr; 	// blend fixing (pvr/s3/matrox) ah
 extern int fix_rage;	// alpha modulation fixing (ati/s3/matrox)
+extern int forceMode;	// leilei - persist forcing video modes
 
 #define	MAX_GLOBAL_SERVERS				4096
 #define	MAX_OTHER_SERVERS					128

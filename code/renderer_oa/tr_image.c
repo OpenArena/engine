@@ -30,6 +30,7 @@ static unsigned char s_gammatable[256];
 int		gl_filter_min = GL_LINEAR_MIPMAP_NEAREST;
 int		gl_filter_max = GL_LINEAR;
 
+extern cvar_t 	*r_mockvr;
 int		force32upload;		// leilei - hack to get bloom/post to always do 32bit texture
 int		detailhack;		// leilei - hack to fade detail textures, kill repeat patterns
 int		forceindexupload;	// leilei - hack to force to the luminance8 format (for some color-modulated effects)
@@ -70,6 +71,8 @@ int		hackoperation;			// 0 - do nothing
 						// 2 - demote alpha texture if not alphaed on the edges
 						// 3 - subtractive to alpha texture
 						// 4 - modulate to alpha texture
+						// 11 - additive to alpha texture - *2 RGB
+						// 12 - additive to alpha texture - white RGB
 
 byte BestColor (int r, int g, int b, int start, int stop)
 {
@@ -353,7 +356,7 @@ void GL_TextureMode( const char *string ) {
 
 	// hack to prevent trilinear from being set on voodoo,
 	// because their driver freaks...
-	if ( (i == 5 && glConfig.hardwareType == GLHW_3DFX_2D3D) || r_leifx->integer ) {
+	if ( (i == 5 && glConfig.hardwareType == GLHW_3DFX_2D3D) ) {
 		ri.Printf( PRINT_ALL, "Refusing to set trilinear on a voodoo.\n" );
 		i = 3;
 	}
@@ -1037,183 +1040,16 @@ int hqresample = 0;		// leilei - high quality texture resampling
 
 int	isicon;			// leilei  - for determining if it's an icon.
 
-static void Upload32( unsigned *data, 
-						  int width, int height, 
-						  qboolean mipmap, 
-						  qboolean picmip, 
-							qboolean lightMap,
-						  int *format, 
-						  int *pUploadWidth, int *pUploadHeight )
+
+// leilei - i tried to split up some of my texture fix cruft into this function so the upload32 function can stop getting too big.
+static void FixItUp( unsigned *data, int width, int height, int c)
 {
-	int			samples;
-	unsigned	*scaledBuffer = NULL;
-	unsigned	*resampledBuffer = NULL;
-	int			scaled_width, scaled_height;
-	int			i, c;
+	int		i;
 	byte		*scan;
-	GLenum		internalFormat = GL_RGB;
-	GLenum		temp_GLformat = GL_RGBA;
-	GLenum		temp_GLtype = GL_UNSIGNED_BYTE;
-	float		rMax = 0, gMax = 0, bMax = 0;
-	int		texsizex, texsizey;
-	int		forceBits = 0; 
-
-	// leilei - PCX2 drivers always seem to generate mipmaps regardless, so let's just not do it here to save loading time/memory
-	if (fix_pvr==1) mipmap = 0;
-
-	//
-	// convert to exact power of 2 sizes
-	//
-
-
-	if (r_roundImagesDown->integer == 2)
-	{
-
-	scaled_width = width;
-	scaled_height = height;
-
-		//for (scaled_width = 1 ; scaled_width < width ; scaled_width<<=1)
-		//	;
-		//for (scaled_height = 1 ; scaled_height < height ; scaled_height<<=1)
-		//	;
-
-		if ( scaled_width != width || scaled_height != height ) {
-			resampledBuffer = ri.Hunk_AllocateTempMemory( scaled_width * scaled_height * 4 );
-			ResampleTexture (data, width, height, resampledBuffer, scaled_width, scaled_height);
-			data = resampledBuffer;
-			width = scaled_width;
-			height = scaled_height;
-		}
-
-
-	}
-	else 
-	{
-
-		for (scaled_width = 1 ; scaled_width < width ; scaled_width<<=1)
-			;
-		for (scaled_height = 1 ; scaled_height < height ; scaled_height<<=1)
-			;
-		if ( (r_roundImagesDown->integer == 1) && scaled_width > width )
-			scaled_width >>= 1;
-		if ( (r_roundImagesDown->integer == 1) && scaled_height > height )
-			scaled_height >>= 1;
-
-		if ( scaled_width != width || scaled_height != height ) {
-			resampledBuffer = ri.Hunk_AllocateTempMemory( scaled_width * scaled_height * 4 );
-			if (hqresample)
-			Image_Resample32Lerp(data, width, height, resampledBuffer, scaled_width, scaled_height - 1);
-			else
-			ResampleTexture (data, width, height, resampledBuffer, scaled_width, scaled_height);
-			data = resampledBuffer;
-			width = scaled_width;
-			height = scaled_height;
-		}
-
-	}
-
-
-	texsizex = glConfig.maxTextureSize;
-	texsizey = glConfig.maxTextureSize;
-	
-
-	if (r_leifx->integer && !force32upload){	// leilei
-	texsizex = 256;	// 3dfx 
-	texsizey = 256;	// 3dfx 
-	}
-
-
-	//
-	// perform optional picmip operation
-	//
-	if ( picmip && !detailhack ) {
-		scaled_width >>= r_picmip->integer;
-		scaled_height >>= r_picmip->integer;
-	}
-
-
-	//
-	// leilei - icon picmip for certain 2d graphics elements that get wasted in lower resolutions, saving vram
-	//
-
-	if ( isicon ){
-		if (r_iconmip->integer){
-			// Auto-determine from resolution division
-			if (r_iconmip->integer == 1){
-				int wadth, haght, dev = 0;
-	
-				wadth = floor(1280 / glConfig.vidWidth) - 1;
-				haght = floor(960 / glConfig.vidHeight) - 1;
-				if (wadth > haght) dev = wadth;
-				else if (haght > wadth) dev = haght;
-				if (dev < 0) dev = 0;
-
-				scaled_width >>= dev;
-				scaled_height >>= dev;
-	
-				if (scaled_width < 32) scaled_width = 32;
-				if (scaled_height < 32) scaled_height = 32;
-	
-				}
-			else
-			// Force it 
-			{
-			scaled_width >>= (r_iconmip->integer - 1);
-			scaled_height >>= (r_iconmip->integer - 1);
-			if (scaled_width < 16) scaled_width = 16;
-			if (scaled_height < 16) scaled_height = 16;
-	
-			}
-	
-	
-		}
-		if (r_iconBits->integer){
-			forceBits = r_iconBits->integer;
-		}
-	}
-
-
-	// leilei - lightmap color bits, for saving vram/tex cache
-	if (lightMap){
-		if (r_lightmapBits->integer){
-			forceBits = r_lightmapBits->integer;
-			force32upload = 0;
-		}
-	}
-
-	//
-	// clamp to minimum size
-	//
-	if (scaled_width < 1) {
-		scaled_width = 1;
-	}
-	if (scaled_height < 1) {
-		scaled_height = 1;
-	}
-
-	//
-	// clamp to the current upper OpenGL limit
-	// scale both axis down equally so we don't have to
-	// deal with a half mip resampling
-	//
-	while ( scaled_width > texsizex
-		|| scaled_height > texsizey ) {
-		scaled_width >>= 1;
-		scaled_height >>= 1;
-	}
-
-	
-
-
-	scaledBuffer = ri.Hunk_AllocateTempMemory( sizeof( unsigned ) * scaled_width * scaled_height );
-
-	//
-	// scan the texture for each channel's max values
-	// and verify if the alpha channel is being used or not
-	//
-	c = width*height;
 	scan = ((byte *)data);
-	samples = 3;
+
+	if ((tr.identityLight < 1) && hackoperation == 11)
+		hackoperation = 1; // back to normal if we're overbrighting this one
 
 
 	if (hackoperation == 1)
@@ -1286,14 +1122,73 @@ static void Upload32( unsigned *data,
 			for ( i = 0; i < c; i++ )
 				{
 					int r, g, b;
-					vec3_t rgb;
-					
-					float amplify;
-					byte alfa = LUMA(scan[i*4], scan[i*4 + 1], scan[i*4 + 2]);
-					//byte alfa = (scan[i*4]+ scan[i*4 + 1]+ scan[i*4 + 2]) / 3;
-					alfa = sin(alfa/64) * 32;
 
-					amplify = (alfa - 128) / 255;
+					int alfa;
+					r = scan[i*4 + 0];
+
+					alfa = (((float)cos((float)r/127))*24);
+
+					g = scan[i*4 + 1];
+					b = scan[i*4 + 2];
+
+					if (r<127) r = 0;
+					if (g<127) g = 0;
+					if (b<127) b = 0;
+					if (r>127) r = 255;
+					if (g>127) g = 255;
+					if (b>127) b = 255;
+
+					scan[i*4 + 0] = r;
+					scan[i*4 + 1] = g;
+					scan[i*4 + 2] = b;
+					scan[i*4 + 3] = alfa;
+
+				}
+
+	}
+	else if (hackoperation == 11)	// boost rgb as well (for non-overbrights)
+	{
+			// leilei - additive to alpha
+			for ( i = 0; i < c; i++ )
+				{
+					int r, g, b;
+					float alf, alf2;
+					alf = (((scan[i*4] + scan[i*4 + 1] + scan[i*4 + 2]) / 3) / 255.0f);
+					alf2 = alf * alf;
+
+					r = scan[i*4 + 0] << 1;
+					g = scan[i*4 + 1] << 1;
+					b = scan[i*4 + 2] << 1;
+					
+					// normalize by color instead of saturating to white
+					if ( ( r | g | b ) > 255 ) {
+						int		max;
+				
+						max = r > g ? r : g;
+						max = max > b ? max : b;
+						r = r * 255 / max;
+						g = g * 255 / max;
+						b = b * 255 / max;
+					}
+
+					scan[i*4 + 0] = r;
+					scan[i*4 + 1] = g;
+					scan[i*4 + 2] = b;
+					scan[i*4 + 3] = (int)(alf2 * 255);
+
+				}
+
+	}
+
+	else if (hackoperation == 12)	// white the rgb (for color modulated effects like beams and flares)
+	{
+			// leilei - additive to alpha
+			for ( i = 0; i < c; i++ )
+				{
+					int r, g, b;
+					vec3_t rgb;
+					byte alfa = LUMA(scan[i*4], scan[i*4 + 1], scan[i*4 + 2]);
+
 					r = scan[i*4 + 0];
 					g = scan[i*4 + 1];
 					b = scan[i*4 + 2];
@@ -1305,15 +1200,6 @@ static void Upload32( unsigned *data,
 					g = rgb[1] * 256;
 					b = rgb[2] * 256;
 
-					r *= amplify;
-					g *= amplify;
-					b *= amplify;
-
-
-					if (r<0) r=0;
-					if (g<0) g=0;
-					if (b<0) b=0;
-
 					if (r>255) r=255;
 					if (g>255) g=255;
 					if (b>255) b=255;
@@ -1322,18 +1208,232 @@ static void Upload32( unsigned *data,
 					if (scan[i*4 + 1] > g) g = scan[i*4 + 1];
 					if (scan[i*4 + 2] > b) b = scan[i*4 + 2];
 
-					scan[i*4 + 0] = r;
-					scan[i*4 + 1] = g;
-					scan[i*4 + 2] = b;
+					scan[i*4 + 0] = 255;
+					scan[i*4 + 1] = 255;
+					scan[i*4 + 2] = 255;
 					scan[i*4 + 3] = alfa;
 
 				}
 
 	}
+
+	//reset
+	//hackoperation=0;
+}
+
+static void Upload32( unsigned *data, 
+						  int width, int height, 
+						  qboolean mipmap, 
+						  qboolean picmip, 
+							qboolean lightMap,
+						  int *format, 
+						  int *pUploadWidth, int *pUploadHeight )
+{
+	int			samples;
+	unsigned	*scaledBuffer = NULL;
+	unsigned	*resampledBuffer = NULL;
+	int			scaled_width, scaled_height;
+	int			i, c;
+	byte		*scan;
+	GLenum		internalFormat = GL_RGB;
+	GLenum		temp_GLformat = GL_RGBA;
+	GLenum		temp_GLtype = GL_UNSIGNED_BYTE;
+	float		rMax = 0, gMax = 0, bMax = 0;
+	int		texsizex, texsizey;
+	int		forceBits = 0; 
+
+	// leilei - Techland driver tends to always generate mipmaps, we can save time if we don't.
+	if (fix_pvr==2) mipmap = 0;
+
+	//
+	// convert to exact power of 2 sizes
+	//
+
+
+	if (r_roundImagesDown->integer == 2)
+	{
+
+	scaled_width = width;
+	scaled_height = height;
+
+		//for (scaled_width = 1 ; scaled_width < width ; scaled_width<<=1)
+		//	;
+		//for (scaled_height = 1 ; scaled_height < height ; scaled_height<<=1)
+		//	;
+
+		if ( scaled_width != width || scaled_height != height ) {
+			resampledBuffer = ri.Hunk_AllocateTempMemory( scaled_width * scaled_height * 4 );
+			ResampleTexture (data, width, height, resampledBuffer, scaled_width, scaled_height);
+			data = resampledBuffer;
+			width = scaled_width;
+			height = scaled_height;
+		}
+
+
+	}
+	else 
+	{
+
+		for (scaled_width = 1 ; scaled_width < width ; scaled_width<<=1)
+			;
+		for (scaled_height = 1 ; scaled_height < height ; scaled_height<<=1)
+			;
+		if ( (r_roundImagesDown->integer == 1) && scaled_width > width )
+			scaled_width >>= 1;
+		if ( (r_roundImagesDown->integer == 1) && scaled_height > height )
+			scaled_height >>= 1;
+
+		if ( scaled_width != width || scaled_height != height ) {
+			resampledBuffer = ri.Hunk_AllocateTempMemory( scaled_width * scaled_height * 4 );
+			if (hqresample)
+			Image_Resample32Lerp(data, width, height, resampledBuffer, scaled_width, scaled_height - 1);
+			else
+			ResampleTexture (data, width, height, resampledBuffer, scaled_width, scaled_height);
+			data = resampledBuffer;
+			width = scaled_width;
+			height = scaled_height;
+		}
+	}
+
+
+	texsizex = glConfig.maxTextureSize;
+	texsizey = glConfig.maxTextureSize;
+	
+	//
+	// perform optional picmip operation
+	//
+	if ( picmip && !detailhack ) {
+		scaled_width >>= r_picmip->integer;
+		scaled_height >>= r_picmip->integer;
+	}
+
+	//
+	// leilei - icon picmip for certain 2d graphics elements that get wasted in lower resolutions, saving vram
+	//
+
+	if ( isicon ){
+		if (r_iconmip->integer){
+			// Auto-determine from resolution division
+			if (r_iconmip->integer == 1){
+				int wadth, haght, dev = 0;
+	
+				wadth = floor(1280 / glConfig.vidWidth) - 1;
+				haght = floor(960 / glConfig.vidHeight) - 1;
+				if (wadth > haght) dev = wadth;
+				else if (haght > wadth) dev = haght;
+				if (dev < 0) dev = 0;
+
+				scaled_width >>= dev;
+				scaled_height >>= dev;
+	
+				if (scaled_width < 32) scaled_width = 32;
+				if (scaled_height < 32) scaled_height = 32;
+	
+				}
+			else
+			// Force it 
+			{
+			scaled_width >>= (r_iconmip->integer - 1);
+			scaled_height >>= (r_iconmip->integer - 1);
+			if (scaled_width < 16) scaled_width = 16;
+			if (scaled_height < 16) scaled_height = 16;
+	
+			}
+	
+	
+		}
+		if (r_iconBits->integer){
+			forceBits = r_iconBits->integer;
+		}
+	}
+
+
+	// leilei - lightmap color bits, for saving vram/tex cache
+	if (lightMap){
+		if (r_lightmapBits->integer){
+			forceBits = r_lightmapBits->integer;
+			force32upload = 0;
+		}
+	}
+
+	//
+	// clamp to minimum size
+	//
+	if (scaled_width < 1) {
+		scaled_width = 1;
+	}
+	if (scaled_height < 1) {
+		scaled_height = 1;
+	}
+
+	//
+	// clamp to the current upper OpenGL limit
+	// scale both axis down equally so we don't have to
+	// deal with a half mip resampling
+	//
+	while ( scaled_width > texsizex
+		|| scaled_height > texsizey ) {
+		scaled_width >>= 1;
+		scaled_height >>= 1;
+	}
+
+	// leilei - texture fixing zone start
+	// powervr1 min is 32x32, so we'll not want to go under
+	// going under 32 means the driver will nearest scale upwards to 32x32 = blockier
+	if (fix_pvr==1){
+		while ( scaled_width < 32 || scaled_height < 32 ) {
+			scaled_width <<= 1;
+			scaled_height <<= 1;
+			if(width<32 || height<32){
+				if ( scaled_width != width || scaled_height != height) {
+					resampledBuffer = ri.Hunk_AllocateTempMemory( scaled_width * scaled_height * 4 );
+					ResampleTexture (data, width, height, resampledBuffer, scaled_width, scaled_height);
+					data = resampledBuffer;
+					width = scaled_width;
+					height = scaled_height;
+				}
+			}
+		}
+	}
+
+	// leilei - powervr, riva128 and virge don't support rectangle textures
+	// we're doing this for 4mb cards, so it's rounding down. sorry if this makes titles/banners blurry
+	if (r_squareImages->integer || fix_pvr==1){
+		while ( scaled_width < scaled_height ) {
+			scaled_height = scaled_width;
+		}
+		while ( scaled_height < scaled_width ) {
+			scaled_width = scaled_height;
+		}
+		resampledBuffer = ri.Hunk_AllocateTempMemory( scaled_width * scaled_height * 4 );
+		ResampleTexture (data, width, height, resampledBuffer, scaled_width, scaled_height);
+		data = resampledBuffer;
+		width = scaled_width;
+		height = scaled_height;
+	}
+
+
+
+	scaledBuffer = ri.Hunk_AllocateTempMemory( sizeof( unsigned ) * scaled_width * scaled_height );
+
+	//
+	// scan the texture for each channel's max values
+	// and verify if the alpha channel is being used or not
+	//
+	c = width*height;
+	scan = ((byte *)data);
+	samples = 3;
+
+	//
+	// leilei - powervr blend fixing
+	//
+	if (hackoperation&&fix_pvr)
+	   FixItUp(data,width,height, c);
+
 	//
 	// leilei - powervr alpha strengthening
 	//	
-	if (fix_pvr)
+	if (fix_pvr==1)
 	{
 		for ( i = 0; i < c; i++ )
 		{
@@ -1342,7 +1442,22 @@ static void Upload32( unsigned *data,
 		}	
 	}
 
-	// texturdither was here, will return properly someday.
+	// leilei - mockvr to pretend our alpha precision sucks
+	if (r_mockvr->integer > 1)
+	{
+		for ( i = 0; i < c; i++ )
+		{
+			int alfa; 
+			alfa = (pow(scan[i*4 + 3]/255.0f,0.75f))*255.0f;
+			alfa = (alfa / 32);
+			alfa = (alfa) * 32;
+
+			if (alfa > 220) alfa = 255;
+			scan[i*4 + 3] = alfa;
+		}
+	}
+
+	// leilei - texture fixing zone end
 	
 	if(lightMap)
 	{
@@ -1444,7 +1559,6 @@ static void Upload32( unsigned *data,
 				}
 					if (detailhack || forceindexupload) internalFormat = GL_LUMINANCE; // leilei - use paletted mono format for detail textures
 					if (force32upload) internalFormat = GL_RGB8;   // leilei - gets bloom and postproc working on s3tc & 8bit & palettes
-					if ((r_leifx->integer) && (!force32upload)) internalFormat = GL_RGB5;
 			}
 		}
 		else if ( samples == 4 )
@@ -1480,7 +1594,6 @@ static void Upload32( unsigned *data,
 					internalFormat = GL_RGBA;
 				}
 					if (force32upload) internalFormat = GL_RGBA8;   // leilei - gets bloom and postproc working on s3tc & 8bit & palettes
-					if ((r_leifx->integer) && (!force32upload)) internalFormat = GL_RGBA4;
 			}
 		}
 	}
@@ -1568,7 +1681,8 @@ static void Upload32( unsigned *data,
 	}
 done:
 
-	
+	//reset
+	hackoperation=0;	
 
 	if (mipmap)
 	{
@@ -1685,17 +1799,6 @@ static void Upload8( unsigned *data,
 	
 	texsizex = glConfig.maxTextureSize;
 	texsizey = glConfig.maxTextureSize;
-	
-
-	if ((r_leifx->integer) && (!force32upload)){	// leilei
-	texsizex = 256;	// 3dfx 
-	texsizey = 256;	// 3dfx 
-	}
-
-
-
-
-
 
 	while ( scaled_width > texsizex
 		|| scaled_height > texsizey ) {
@@ -1963,7 +2066,7 @@ image_t *R_CreateImage( const char *name, byte *pic, int width, int height,
 
 	image->width = width;
 	image->height = height;
-	if (voodootype){			// leilei - 3dfx needs the old behavior
+	if (voodootype || fix_pvr){			// leilei - 3dfx needs the old behavior
 		if (flags & IMGFLAG_CLAMPTOEDGE)
 			glWrapClampMode = GL_CLAMP; 
 		else
@@ -2282,19 +2385,22 @@ image_t	*R_FindImageFile( const char *name, imgType_t type, imgFlags_t flags )
 
 	// leilei - if we need to change the texture upload with a special image prefix to separate from differently blended things
 	if (hackoperation) {
+		/*
 		char hackName[MAX_QPATH];
 		char *hackedName;
 		COM_StripExtension( name, hackName, MAX_QPATH );
-		if(hackoperation==1) hackedName = va("%shackadd", hackName);
-		if(hackoperation==2) hackedName = va("%shacknob", hackName);
-		if(hackoperation==3) hackedName = va("%shacksub", hackName);
+		if(hackoperation==1) hackedName = va("%sha", hackName);
+		if(hackoperation==2) hackedName = va("%shn", hackName);
+		if(hackoperation==3) hackedName = va("%shs", hackName);
 		if(hackoperation==4) {
-			hackedName = va("%shackmod", hackName);
+			hackedName = va("%shm", hackName);
 		}
 		else {
-			hackedName = va("%shackblend", hackName);
+			hackedName = va("%shb", hackName);
 		}
-		image = R_CreateImage( ( char * ) hackedName, pic, width, height, type, flags, 0 );
+		//image = R_CreateImage( ( char * ) hackedName, pic, width, height, type, flags, 0 );
+		*/
+		image = R_CreateImage( ( char * ) name, pic, width, height, type, flags, 0 );
 	}
 	else {
 		image = R_CreateImage( ( char * ) name, pic, width, height, type, flags, 0 );
@@ -2619,7 +2725,7 @@ leilei - I want to make sure everyone needs to see these flares,
 	 but also to enforce an indexed format
 ================
 */
-static void R_CreateJakeImage( ) {
+static void R_CreateJakeImage ( void ) {
 	byte	data[16384][4];
 	int	x=0;
 	
@@ -2688,7 +2794,16 @@ void R_CreateBuiltinImages( void ) {
 	// we use a solid white image instead of disabling texturing
 	Com_Memset( data, 255, sizeof( data ) );
 	ismaptexture = 0;
+	if (fix_pvr==1)	// leilei- need 32x32
+	{
+		byte	data32[32][32][4];
+		Com_Memset( data32, 255, sizeof( data32 ) );
+		tr.whiteImage = R_CreateImage("*white", (byte *)data32, 32, 32, IMGTYPE_COLORALPHA, IMGFLAG_PICMIP, 0);
+	}
+	else
+	{
 	tr.whiteImage = R_CreateImage("*white", (byte *)data, 8, 8, IMGTYPE_COLORALPHA, IMGFLAG_NONE, 0);
+	}
 
 	// with overbright bits active, we need an image which is some fraction of full color,
 	// for default lightmaps, etc
@@ -2701,7 +2816,16 @@ void R_CreateBuiltinImages( void ) {
 		}
 	}
 
+	if (fix_pvr==1)	// leilei- need 32x32
+	{
+		byte	data32[32][32][4];
+		Com_Memset( data32,  tr.identityLightByte, sizeof( data32 ) );
+		tr.identityLightImage = R_CreateImage("*identityLight", (byte *)data32, 32, 32, IMGTYPE_COLORALPHA, IMGFLAG_PICMIP, 0);
+	}
+	else
+	{
 	tr.identityLightImage = R_CreateImage("*identityLight", (byte *)data, 8, 8, IMGTYPE_COLORALPHA, IMGFLAG_NONE, 0);
+	}
 
 
 	for(x=0;x<32;x++) {
@@ -2716,7 +2840,7 @@ void R_CreateBuiltinImages( void ) {
 	R_CreateLFXImage(1,1);
 	R_CreateLFXImage(2,0);	// shock
 	R_CreateLFXImage(2,1);
-	R_CreateJakeImage(1);
+	R_CreateJakeImage();
 
 
 	R_CreateDlightImage();
@@ -2741,12 +2865,12 @@ void R_SetColorMappings( void ) {
 
 	// setup the overbright lighting
 	tr.overbrightBits = r_overBrightBits->integer;
-	if ( !glConfig.deviceSupportsGamma && !r_alternateBrightness->integer) {
+	if ( !glConfig.deviceSupportsGamma && (!r_alternateBrightness->integer || fix_pvr)) {
 		tr.overbrightBits = 0;		// need hardware gamma for overbright
 	}
 
 	// never overbright in windowed mode
-	if ( !glConfig.isFullscreen && !r_alternateBrightness->integer)
+	if ( !glConfig.isFullscreen && (!r_alternateBrightness->integer || fix_pvr))
 	{
 		tr.overbrightBits = 0;
 	}
@@ -2809,7 +2933,7 @@ void R_SetColorMappings( void ) {
 		s_intensitytable[i] = j;
 	}
 
-	if ( glConfig.deviceSupportsGamma && r_alternateBrightness->integer != 2)
+	if ( glConfig.deviceSupportsGamma && (r_alternateBrightness->integer != 2 || fix_pvr))
 	{
 		GLimp_SetGamma( s_gammatable, s_gammatable, s_gammatable );
 	}

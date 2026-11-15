@@ -576,7 +576,7 @@ void R_SetupProjectionZ(viewParms_t *dest)
 	
 	zNear	= r_znear->value;
 	zFar	= dest->zFar;	
-	if (fix_pvr) zFar = 32768; // leilei - to fix the sky. PVR1 lacks depth and avoids overdraw anyway
+	if (fix_pvr) zFar = 65536; // leilei - to fix the sky. PVR1 lacks depth and avoids overdraw anyway
 	depth	= zFar - zNear;
 
 	dest->projectionMatrix[2] = 0;
@@ -963,7 +963,7 @@ qboolean R_MirrorViewBySurface (drawSurf_t *drawSurf, int entityNum) {
 		return qfalse;
 	}
 
-	if ( r_noportals->integer || (r_fastsky->integer == 1) ) {
+	if ( r_noportals->integer || (r_fastsky->integer == 1) || fix_pvr ) {
 		return qfalse;
 	}
 

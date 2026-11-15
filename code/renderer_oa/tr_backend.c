@@ -61,9 +61,6 @@ void GL_Bind( image_t *image ) {
 		qglBindTexture (GL_TEXTURE_2D, texnum);
 	}
 }
-void R_LeiFXPostprocessDitherScreen( void );
-void R_LeiFXPostprocessFilterScreen( void );
-
 
 /*
 ** GL_SelectTexture
@@ -1557,17 +1554,6 @@ const void	*RB_SwapBuffers( const void *data ) {
 		RB_ShowImages();
 	}
 
-
-
-
-	if (r_ext_vertex_shader->integer){		// leilei - leifx filters
-	R_LeiFXPostprocessDitherScreen();
-	R_LeiFXPostprocessFilterScreen();
-
-
-	}
-
-
 	R_BrightScreen();		// leilei - alternate brightness - do it here so we hit evereything that represents our video buffer
 
 	cmd = (const swapBuffersCommand_t *)data;
@@ -1606,7 +1592,6 @@ const void	*RB_SwapBuffers( const void *data ) {
 	backEnd.donewater = qfalse;
 	backEnd.donepostproc = qfalse;
 	backEnd.doneAltBrightness = qfalse;
-	backEnd.doneleifx = qfalse;
 	backEnd.donepalette = qfalse;
 	backEnd.doneSurfaces = qfalse;
 	backEnd.doneSun	     = qfalse;
@@ -1641,7 +1626,6 @@ void RB_ExecuteRenderCommands( const void *data ) {
 			break;
 		case RC_STRETCH_PIC:
 			//Check if it's time for BLOOM!
-			leifxmode = 0;
 			R_PostprocessScreen();
 			R_BloomScreen();
 			data = RB_StretchPic( data );
@@ -1654,7 +1638,6 @@ void RB_ExecuteRenderCommands( const void *data ) {
 			break;
 		case RC_SWAP_BUFFERS:
 			//Check if it's time for BLOOM!
-			leifxmode = 0;
 			R_PostprocessScreen();
 			R_BloomScreen();
 			data = RB_SwapBuffers( data );

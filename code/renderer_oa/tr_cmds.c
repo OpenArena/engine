@@ -206,7 +206,7 @@ void	RE_SetColor( const float *rgba ) {
 RE_StretchPic
 =============
 */
-
+extern int ismaptexture;
 extern int hackoperation; 
 void RE_StretchPic ( float x, float y, float w, float h, 
 					  float s1, float t1, float s2, float t2, qhandle_t hShader ) {
@@ -220,6 +220,7 @@ void RE_StretchPic ( float x, float y, float w, float h,
 		return;
 	}
 	hackoperation = 0;
+	ismaptexture = -1;
 	cmd->commandId = RC_STRETCH_PIC;
 	cmd->shader = R_GetShaderByHandle( hShader );
 	cmd->x = x;

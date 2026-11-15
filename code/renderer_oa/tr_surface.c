@@ -515,6 +515,34 @@ static void RB_SurfaceRailCore( void ) {
 	DoRailCore( start, end, right, len, r_railCoreWidth->integer );
 }
 
+// leilei - alternate, to do less overdraw and such
+static void RB_SurfaceLightningLow( void ) {
+	refEntity_t *e;
+	int			len;
+	vec3_t		right;
+	vec3_t		vec;
+	vec3_t		start, end;
+	vec3_t		v1, v2;
+
+	e = &backEnd.currentEntity->e;
+
+	VectorCopy( e->oldorigin, end );
+	VectorCopy( e->origin, start );
+
+	VectorSubtract( end, start, vec );
+	len = VectorNormalize( vec );
+
+	// compute side vector
+	VectorSubtract( start, backEnd.viewParms.or.origin, v1 );
+	VectorNormalize( v1 );
+	VectorSubtract( end, backEnd.viewParms.or.origin, v2 );
+	VectorNormalize( v2 );
+	CrossProduct( v1, v2, right );
+	VectorNormalize( right );
+
+	DoRailCore( start, end, right, len, 8 );
+}
+
 /*
 ** RB_SurfaceLightningBolt
 */
@@ -1218,6 +1246,8 @@ static void RB_SurfaceEntity( surfaceType_t *surfType ) {
 		RB_SurfaceRailRings();
 		break;
 	case RT_LIGHTNING:
+		if (fix_pvr) RB_SurfaceLightningLow();
+		else
 		RB_SurfaceLightningBolt();
 		break;
 	default:

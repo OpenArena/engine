@@ -339,7 +339,6 @@ void GLimp_InitExtraExtensions()
     {
         ri.Cvar_Set( "r_postprocess", "none");
         ri.Cvar_Set( "r_ext_vertex_shader", "0");
-        ri.Cvar_Set( "r_leifx", "0");	// leilei FIXME - q3 cinematics crash leifx modes
     }
 
 
