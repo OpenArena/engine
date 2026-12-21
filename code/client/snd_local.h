@@ -54,11 +54,12 @@ typedef struct sfx_s {
 	qboolean		defaultSound;			// couldn't be loaded, so use buzz
 	qboolean		inMemory;				// not in Memory
 	qboolean		soundCompressed;		// not in Memory
-	int				soundCompressionMethod;	
+	int			soundCompressionMethod;	
 	int 			soundLength;
 	int			soundChannels;
 	char 			soundName[MAX_QPATH];
-	int				lastTimeUsed;
+	int			lastTimeUsed;
+	//int			pitchin;	// leilei - pitch variance
 	struct sfx_s	*next;
 } sfx_t;
 

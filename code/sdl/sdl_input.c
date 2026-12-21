@@ -72,6 +72,9 @@ static cvar_t *in_joystickUseAnalog = NULL;
 
 static int vidRestartTime = 0;
 
+static int moused;	// leilei - hack to try and not spam the queue
+static cvar_t *in_mouse_maxqueue;
+
 #if SDL_MAJOR_VERSION == 2
 static SDL_Window *SDL_window = NULL;
 #endif
@@ -770,7 +773,7 @@ static void IN_InitJoystick( void )
 	if( in_joystickNo->integer < 0 || in_joystickNo->integer >= total )
 		Cvar_Set( "in_joystickNo", "0" );
 
-	in_joystickUseAnalog = Cvar_Get( "in_joystickUseAnalog", "0", CVAR_ARCHIVE );
+	in_joystickUseAnalog = Cvar_Get( "in_joystickUseAnalog", "1", CVAR_ARCHIVE );
 
 	stick = SDL_JoystickOpen( in_joystickNo->integer );
 
@@ -1140,8 +1143,11 @@ static void IN_ProcessEvents( void )
 #endif
 
 			case SDL_MOUSEMOTION:
-				if( mouseActive )
-					Com_QueueEvent( 0, SE_MOUSE, e.motion.xrel, e.motion.yrel, 0, NULL );
+				if( mouseActive && (moused < in_mouse_maxqueue->integer)) // leilei - maximum mouse event queue
+					{ Com_QueueEvent( 0, SE_MOUSE, e.motion.xrel, e.motion.yrel, 0, NULL );
+					  moused++; // normally this is around 1-3. some systems flood it beyond 256. 
+						    // in low framerates (i.e. 4) the queue can reach 32
+					}
 				break;
 
 			case SDL_MOUSEBUTTONDOWN:
@@ -1255,7 +1261,7 @@ void IN_Frame( qboolean in_com_frame )
 
 	IN_JoyMove( );
 	IN_ProcessEvents( );
-
+	moused = 0; // leilei - reset the mouse queue
 	// If not DISCONNECTED (main menu) or ACTIVE (in game), we're loading
 	loading = ( clc.state != CA_DISCONNECTED && clc.state != CA_ACTIVE );
 
@@ -1341,6 +1347,7 @@ void IN_Init( void )
 	// mouse variables
 	in_mouse = Cvar_Get( "in_mouse", "1", CVAR_ARCHIVE );
 	in_nograb = Cvar_Get( "in_nograb", "0", CVAR_ARCHIVE );
+	in_mouse_maxqueue = Cvar_Get( "in_mouse_maxqueue", "32", CVAR_ARCHIVE ); // leilei - maximum mouse input queue
 
 	in_joystick = Cvar_Get( "in_joystick", "0", CVAR_ARCHIVE|CVAR_LATCH );
 	in_joystickDebug = Cvar_Get( "in_joystickDebug", "0", CVAR_TEMP );

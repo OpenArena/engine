@@ -114,7 +114,8 @@ static	void R_ColorShiftLightingBytes( byte in[4], byte out[4] ) {
 	{
 		float saturated = (r * 0.22126) + (g * 0.7152) + (b * 0.0722);
 		float ml = r_monolightmaps->value; // sanitize
-		if (ml>1) ml=1; if (ml<0) ml=0;
+		if (ml>1) ml=1; 
+		if (ml<0) ml=0;
 		r = saturated + (r - saturated) * ( 1-ml );
 		g = saturated + (g - saturated) * ( 1-ml );
 		b = saturated + (b - saturated) * ( 1-ml );
@@ -571,8 +572,7 @@ ParseFlare
 */
 static void ParseFlare( dsurface_t *ds, drawVert_t *verts, msurface_t *surf, int *indexes ) {
 	srfFlare_t		*flare;
-	int				i;
-	char *p, *token, *s;
+	int			i;
 
 	// get fog volume
 	surf->fogIndex = LittleLong( ds->fogNum ) + 1;
@@ -582,8 +582,6 @@ static void ParseFlare( dsurface_t *ds, drawVert_t *verts, msurface_t *surf, int
 	if ( r_singleShader->integer && !surf->shader->isSky ) {
 		surf->shader = tr.defaultShader;
 	}
-
-
 
 	flare = ri.Hunk_Alloc( sizeof( *flare ), h_low );
 	flare->surfaceType = SF_FLARE;

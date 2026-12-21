@@ -1398,8 +1398,10 @@ void RB_CalcEnvironmentTexCoordsEx( float *st, int xx, int yy, int mode )
 	normal = tess.normal[0];
 
 	// clamp these
-	if (xx > 2) xx = 2;	if (yy > 2) yy = 2;
-	if (xx < 0) xx = 0;	if (yy < 0) yy = 0;
+	if (xx > 2) xx = 2;	
+	if (yy > 2) yy = 2;
+	if (xx < 0) xx = 0;	
+	if (yy < 0) yy = 0;
 
 	if (mode == 1) // raven
 	{
@@ -1439,21 +1441,7 @@ void RB_CalcEnvironmentTexCoordsEx( float *st, int xx, int yy, int mode )
 	else	if (mode == 5) // view space
 	{
 		{
-			for (i = 0 ; i < tess.numVertexes ; i++, v += 4, normal += 4, st += 2 ) 
-			{
-				vec3_t deflected;
-				vec4_t deflecteder;
-				VectorSubtract (backEnd.or.viewOrigin, v, viewer);
-				VectorNormalizeFast (viewer);
-		
-
-				R_TransformModelToClip(v, backEnd.or.modelMatrix, backEnd.viewParms.projectionMatrix, deflected, deflecteder );
-
-				VectorNormalizeFast(deflecteder);
-
-				st[0] = 0.5 + deflecteder[0] * 0.5;
-				st[1] = 0.5 + deflecteder[1] * 0.5;
-			}
+			// TODO: this properly.
 		}
 	}
 
@@ -2244,7 +2232,7 @@ void RB_CalcNormalizeToAlpha( unsigned char *colors, int mode)
 
 	if (mode == 1) // first vert's color
 	{
-		vec3_t col;
+		vec4_t col;
 		int		max;
 		max = colors[0*4+0] > colors[0*4+1] ? colors[0*4+0] : colors[0*4+1];
 		max = max > colors[0*4+2] ? max : colors[0*4+2];

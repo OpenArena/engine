@@ -37,6 +37,8 @@ cvar_t *s_muteWhenUnfocused;
 cvar_t *s_interrupts;
 cvar_t *s_xmp_startPattern;
 
+cvar_t *s_ogg_decodeHalf;
+
 static soundInterface_t si;
 
 /*
@@ -492,6 +494,7 @@ void S_Init( void )
 	s_muteWhenMinimized = Cvar_Get( "s_muteWhenMinimized", "0", CVAR_ARCHIVE );
 	s_muteWhenUnfocused = Cvar_Get( "s_muteWhenUnfocused", "0", CVAR_ARCHIVE );
 	s_xmp_startPattern = Cvar_Get( "s_xmp_startPattern", "0", CVAR_CHEAT ); // leilei - starting pattern for song
+	s_ogg_decodeHalf = Cvar_Get( "s_ogg_decodeHalf", "1", CVAR_ARCHIVE | CVAR_LATCH ); // leilei - decode ogg vorbis in half
 	cv = Cvar_Get( "s_initsound", "1", 0 );
 	if( !cv->integer ) {
 		Com_Printf( "Sound disabled.\n" );
@@ -506,7 +509,7 @@ void S_Init( void )
 		Cmd_AddCommand( "s_stop", S_StopAllSounds );
 		Cmd_AddCommand( "s_info", S_SoundInfo );
 
-		cv = Cvar_Get( "s_useOpenAL", "1", CVAR_ARCHIVE );
+		cv = Cvar_Get( "s_useOpenAL", "0", CVAR_ARCHIVE | CVAR_LATCH );
 		if( cv->integer ) {
 			//OpenAL
 			started = S_AL_Init( &si );
@@ -531,6 +534,7 @@ void S_Init( void )
 	}
 
 	Com_Printf( "--------------------------------\n");
+
 }
 
 /*

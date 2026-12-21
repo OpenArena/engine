@@ -639,7 +639,7 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 		return 0;
 	case CG_R_VIEWPOSITION:
 		re.GetViewPosition( VMA(1) );
-		return VMA(1);
+		return 0;
 	case CG_PC_ADD_GLOBAL_DEFINE:
 		return botlib_export->PC_AddGlobalDefine( VMA(1) );
 	case CG_PC_LOAD_SOURCE:

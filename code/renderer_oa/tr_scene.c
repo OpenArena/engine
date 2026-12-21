@@ -252,7 +252,8 @@ void RE_AddDynamicLightToScene( const vec3_t org, float intensity, float r, floa
 
 	// leilei - r_monolightmaps also desaturate vertex dynamic lights
 	float ml = r_monolightmaps->value; // sanitize
-	if (ml>1) ml=1; if (ml<0) ml=0;
+	if (ml>1) ml=1; 
+	if (ml<0) ml=0;
 
 	if( ml )
 	{
@@ -374,7 +375,6 @@ void RE_ManageRipples( void ) {
 	ripple_t	*r;
 	int f;
 	float pastrip;
-	float frip;
 	pastrip = tr.refdef.time - riptime;
 	if ( !tr.refdef.enableRipples ) {
 		return;

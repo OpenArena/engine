@@ -38,6 +38,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // we use the standard signed short format.
 #define OGG_SAMPLEWIDTH 2
 
+extern cvar_t *s_ogg_decodeHalf;
+
 // Q3 OGG codec
 snd_codec_t ogg_codec =
 {
@@ -220,6 +222,9 @@ const ov_callbacks S_OGG_Callbacks =
  &S_OGG_Callback_tell
 };
 
+// leilei - for cutting rate in half on 44khz sounds in default 22khz backend
+extern int xmpspeed; // this is always 48000 on OAL
+
 /*
 =================
 S_OGG_CodecOpenStream
@@ -313,6 +318,16 @@ snd_stream_t *S_OGG_CodecOpenStream(const char *filename)
 	stream->info.width = OGG_SAMPLEWIDTH;
 	stream->info.channels = OGGInfo->channels;
 	stream->info.samples = numSamples;
+
+	// leilei - if we're in 22khz mixing or less, decode our 44khz oggs in half for speed
+	if ((stream->info.rate > 44000 && xmpspeed <= 22050 && s_ogg_decodeHalf->integer) ||(s_ogg_decodeHalf->integer == 2))
+	{
+		vorbis_synthesis_halfrate(OGGInfo, 1);
+		stream->info.samples /= 2;
+		stream->info.rate /= 2;
+		//Com_Printf("OGG!!!!!! Half-decoding %s\n", filename);
+	}
+
 	stream->info.size = stream->info.samples * stream->info.channels * stream->info.width;
 	stream->info.dataofs = 0;
 

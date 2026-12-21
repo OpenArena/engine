@@ -1106,41 +1106,6 @@ static void ComputeColors( shaderStage_t *pStage )
 	
 }
 
-
-/*
-===============
-ComputeUVColors
-===============
-*/
-static void ComputeUVColors( shaderStage_t *pStage )
-{
-	// 
-	// rgbMod
-	//
-	switch ( pStage->rgbMod )
-	{
-		case CMOD_GLOW:
-			// we do this elsewhere
-			break;
-		case CMOD_UVCOL:
-			RB_CalcUVColor( ( unsigned char * ) tess.svars.colors, pStage->rgbModCol, pStage->rgbModMode );
-			break;
-		case CMOD_NORMALIZETOALPHA:
-			break;
-		case CMOD_NORMALIZETOALPHAFAST: // TODO: use first vert
-			break;
-		case CMOD_OPAQUE:
-			break;
-		case CMOD_LIGHTING:
-			break;
-		case CMOD_BAD:
-			return;
-	}
-
-
-}
-
-
 /*
 ===============
 ComputeTexCoords

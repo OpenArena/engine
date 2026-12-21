@@ -658,16 +658,12 @@ void RB_RenderFlareU( flare_t *f )
 	float			size;
 	vec3_t			color;
 	int				iColor[3];
-	float distance, intensity, factor;
-	byte fogFactors[3] = {255, 255, 255};
+	float intensity;
 	int ind=0;
-	int alphcal;
 	backEnd.pc.c_flareRenders++;
 
 	flaredsize = backEnd.viewParms.viewportHeight;
-	float flaredsize2 = backEnd.viewParms.viewportHeight;
 
-	distance = 1.0f; // a constant 
 	size = flaredsize * ( 128 / 960.0f );
 
 	size *= f->sizemod;
@@ -715,7 +711,7 @@ void RB_RenderFlareU( flare_t *f )
 	tess.vertexColors[tess.numVertexes][0] = iColor[0];
 	tess.vertexColors[tess.numVertexes][1] = iColor[1];
 	tess.vertexColors[tess.numVertexes][2] = iColor[2];
-	tess.vertexColors[tess.numVertexes][3] = alphcal;
+	tess.vertexColors[tess.numVertexes][3] = 255;
 	tess.numVertexes++;
 
 	tess.xyz[tess.numVertexes][0] = f->windowX - size;
@@ -725,7 +721,7 @@ void RB_RenderFlareU( flare_t *f )
 	tess.vertexColors[tess.numVertexes][0] = iColor[0];
 	tess.vertexColors[tess.numVertexes][1] = iColor[1];
 	tess.vertexColors[tess.numVertexes][2] = iColor[2];
-	tess.vertexColors[tess.numVertexes][3] = alphcal;
+	tess.vertexColors[tess.numVertexes][3] = 255;
 	tess.numVertexes++;
 
 	tess.xyz[tess.numVertexes][0] = f->windowX + size;
@@ -735,7 +731,7 @@ void RB_RenderFlareU( flare_t *f )
 	tess.vertexColors[tess.numVertexes][0] = iColor[0];
 	tess.vertexColors[tess.numVertexes][1] = iColor[1];
 	tess.vertexColors[tess.numVertexes][2] = iColor[2];
-	tess.vertexColors[tess.numVertexes][3] = alphcal;
+	tess.vertexColors[tess.numVertexes][3] = 255;
 	tess.numVertexes++;
 
 	tess.xyz[tess.numVertexes][0] = f->windowX + size;
@@ -745,7 +741,7 @@ void RB_RenderFlareU( flare_t *f )
 	tess.vertexColors[tess.numVertexes][0] = iColor[0];
 	tess.vertexColors[tess.numVertexes][1] = iColor[1];
 	tess.vertexColors[tess.numVertexes][2] = iColor[2];
-	tess.vertexColors[tess.numVertexes][3] = alphcal;
+	tess.vertexColors[tess.numVertexes][3] = 255;
 	tess.numVertexes++;
 
 	tess.indexes[tess.numIndexes++] = 0;
@@ -826,7 +822,8 @@ void RB_RenderFlareJ( flare_t *f , int rings)
 		ringtensity = 1.1 * ((newd*newd));
 		if (f->type == 1)
 			ringtensity *= shrinkem; // deal with the lights coming off muzzleflashes
-		if (ringtensity<0) ringtensity=0; if (ringtensity>1) ringtensity=1;
+		if (ringtensity<0) ringtensity=0; 
+		if (ringtensity>1) ringtensity=1;
 		if (ringtensity<0.01) rings=1; // don't draw rings faded out
 	}
 
@@ -922,8 +919,6 @@ void RB_RenderFlareJ( flare_t *f , int rings)
 	for(n=0; n<rings; n++) {
 		float ax=(f->windowX-cx)*+cx;	// center flare only to calc angle with
 		float ay=(f->windowY-cy)*+cy;
-		float fx=(f->windowX-cx)*poses[1]+cx;	// for angling the flare
-		float fy=(f->windowY-cy)*poses[1]+cy;
 		dx=(f->windowX-cx)*poses[n]+cx;
 		dy=(f->windowY-cy)*poses[n]+cy;
 		if (n>0) intens[n]*=ringtensity;
@@ -1009,7 +1004,6 @@ void RB_RenderFlare( flare_t *f )
 	float distance, intensity, factor;
 	byte fogFactors[3] = {255, 255, 255};
 	int ind=0;
-	int alphcal;
 	backEnd.pc.c_flareRenders++;
 
 	flaredsize = backEnd.viewParms.viewportHeight * (f->radius * 0.06);
@@ -1115,13 +1109,6 @@ void RB_RenderFlare( flare_t *f )
 	iColor[0] = color[0] * fogFactors[0];
 	iColor[1] = color[1] * fogFactors[1];
 	iColor[2] = color[2] * fogFactors[2];
-	if (pvrhack)
-		alphcal = f->drawIntensity * tr.identityLight * 255;	// Calculate alphas from intensity instead
-	else
-		alphcal = 255;				// Don't mess with alpha.
-
-
-
 
 	float halfer = 1;
 	if (f->ftype == 5 || f->ftype == 6 || f->ftype == 7 || f->ftype == 166) {
@@ -1155,7 +1142,7 @@ void RB_RenderFlare( flare_t *f )
 	tess.vertexColors[tess.numVertexes][0] = iColor[0];
 	tess.vertexColors[tess.numVertexes][1] = iColor[1];
 	tess.vertexColors[tess.numVertexes][2] = iColor[2];
-	tess.vertexColors[tess.numVertexes][3] = alphcal;
+	tess.vertexColors[tess.numVertexes][3] = 255;
 	tess.numVertexes++;
 
 	tess.xyz[tess.numVertexes][0] = f->windowX - size;
@@ -1165,7 +1152,7 @@ void RB_RenderFlare( flare_t *f )
 	tess.vertexColors[tess.numVertexes][0] = iColor[0];
 	tess.vertexColors[tess.numVertexes][1] = iColor[1];
 	tess.vertexColors[tess.numVertexes][2] = iColor[2];
-	tess.vertexColors[tess.numVertexes][3] = alphcal;
+	tess.vertexColors[tess.numVertexes][3] = 255;
 	tess.numVertexes++;
 
 	tess.xyz[tess.numVertexes][0] = f->windowX + size;
@@ -1175,7 +1162,7 @@ void RB_RenderFlare( flare_t *f )
 	tess.vertexColors[tess.numVertexes][0] = iColor[0];
 	tess.vertexColors[tess.numVertexes][1] = iColor[1];
 	tess.vertexColors[tess.numVertexes][2] = iColor[2];
-	tess.vertexColors[tess.numVertexes][3] = alphcal;
+	tess.vertexColors[tess.numVertexes][3] = 255;
 	tess.numVertexes++;
 
 	tess.xyz[tess.numVertexes][0] = f->windowX + size;
@@ -1185,7 +1172,7 @@ void RB_RenderFlare( flare_t *f )
 	tess.vertexColors[tess.numVertexes][0] = iColor[0];
 	tess.vertexColors[tess.numVertexes][1] = iColor[1];
 	tess.vertexColors[tess.numVertexes][2] = iColor[2];
-	tess.vertexColors[tess.numVertexes][3] = alphcal;
+	tess.vertexColors[tess.numVertexes][3] = 255;
 	tess.numVertexes++;
 
 	tess.indexes[tess.numIndexes++] = 0;
@@ -1337,7 +1324,7 @@ void RB_RenderFlare( flare_t *f )
 			tess.vertexColors[tess.numVertexes][0] = (iColor[0]*brightness1[n])>>8;
 			tess.vertexColors[tess.numVertexes][1] = (iColor[1]*brightness2[n])>>8;
 			tess.vertexColors[tess.numVertexes][2] = (iColor[2]*brightness3[n])>>8;
-			tess.vertexColors[tess.numVertexes][3] = alphcal;
+			tess.vertexColors[tess.numVertexes][3] = 255;
 			tess.numVertexes++;
 
 			tess.xyz[tess.numVertexes][0] = dx-size2;
@@ -1347,7 +1334,7 @@ void RB_RenderFlare( flare_t *f )
 			tess.vertexColors[tess.numVertexes][0] = (iColor[0]*brightness1[n])>>8;
 			tess.vertexColors[tess.numVertexes][1] = (iColor[1]*brightness2[n])>>8;
 			tess.vertexColors[tess.numVertexes][2] = (iColor[2]*brightness3[n])>>8;
-			tess.vertexColors[tess.numVertexes][3] = alphcal;
+			tess.vertexColors[tess.numVertexes][3] = 255;
 			tess.numVertexes++;
 
 			tess.xyz[tess.numVertexes][0] = dx+size2;
@@ -1357,7 +1344,7 @@ void RB_RenderFlare( flare_t *f )
 			tess.vertexColors[tess.numVertexes][0] = (iColor[0]*brightness1[n])>>8;
 			tess.vertexColors[tess.numVertexes][1] = (iColor[1]*brightness2[n])>>8;
 			tess.vertexColors[tess.numVertexes][2] = (iColor[2]*brightness3[n])>>8;
-			tess.vertexColors[tess.numVertexes][3] = alphcal;
+			tess.vertexColors[tess.numVertexes][3] = 255;
 			tess.numVertexes++;
 
 			tess.xyz[tess.numVertexes][0] = dx+size2;
@@ -1367,7 +1354,7 @@ void RB_RenderFlare( flare_t *f )
 			tess.vertexColors[tess.numVertexes][0] = (iColor[0]*brightness1[n])>>8;
 			tess.vertexColors[tess.numVertexes][1] = (iColor[1]*brightness2[n])>>8;
 			tess.vertexColors[tess.numVertexes][2] = (iColor[2]*brightness3[n])>>8;
-			tess.vertexColors[tess.numVertexes][3] = alphcal;
+			tess.vertexColors[tess.numVertexes][3] = 255;
 			tess.numVertexes++;
 
 			tess.indexes[tess.numIndexes++] = 0+ind;
@@ -1452,27 +1439,9 @@ void RB_RenderFlare( flare_t *f )
 				iColor[2] = 32.0f;
 			}
 
-			if (pvrhack) {
-				if (modess == 2) {
-					colarz[0] = ceil(iColor[0]*brightness1[n]);
-					colarz[1] = ceil(iColor[1]*brightness2[n]);
-					colarz[2] = ceil(iColor[2]*brightness3[n]);
-				}
-				else {
-					colarz[0] = ceil(iColor[0]);
-					colarz[1] = ceil(iColor[1]);
-					colarz[2] = ceil(iColor[2]);
-				}
-
-				alphcal=r_lensReflectionBrightness->value * drak * 56;
-			}
-			else
-
-			{
-				colarz[0] = (iColor[0]*brightness1[n])>>8;
-				colarz[1] = (iColor[1]*brightness2[n])>>8;
-				colarz[2] = (iColor[2]*brightness3[n])>>8;
-			}
+			colarz[0] = (iColor[0]*brightness1[n])>>8;
+			colarz[1] = (iColor[1]*brightness2[n])>>8;
+			colarz[2] = (iColor[2]*brightness3[n])>>8;
 
 			tess.xyz[tess.numVertexes][0] = dx-size2;
 			tess.xyz[tess.numVertexes][1] = dy-size2;
@@ -1481,7 +1450,7 @@ void RB_RenderFlare( flare_t *f )
 			tess.vertexColors[tess.numVertexes][0] = colarz[0];
 			tess.vertexColors[tess.numVertexes][1] = colarz[1];
 			tess.vertexColors[tess.numVertexes][2] = colarz[2];
-			tess.vertexColors[tess.numVertexes][3] = alphcal;
+			tess.vertexColors[tess.numVertexes][3] = 255;
 			tess.numVertexes++;
 
 			tess.xyz[tess.numVertexes][0] = dx-size2;
@@ -1491,7 +1460,7 @@ void RB_RenderFlare( flare_t *f )
 			tess.vertexColors[tess.numVertexes][0] = colarz[0];
 			tess.vertexColors[tess.numVertexes][1] = colarz[1];
 			tess.vertexColors[tess.numVertexes][2] = colarz[2];
-			tess.vertexColors[tess.numVertexes][3] = alphcal;
+			tess.vertexColors[tess.numVertexes][3] = 255;
 			tess.numVertexes++;
 
 			tess.xyz[tess.numVertexes][0] = dx+size2;
@@ -1501,7 +1470,7 @@ void RB_RenderFlare( flare_t *f )
 			tess.vertexColors[tess.numVertexes][0] = colarz[0];
 			tess.vertexColors[tess.numVertexes][1] = colarz[1];
 			tess.vertexColors[tess.numVertexes][2] = colarz[2];
-			tess.vertexColors[tess.numVertexes][3] = alphcal;
+			tess.vertexColors[tess.numVertexes][3] = 255;
 			tess.numVertexes++;
 
 			tess.xyz[tess.numVertexes][0] = dx+size2;
@@ -1511,7 +1480,7 @@ void RB_RenderFlare( flare_t *f )
 			tess.vertexColors[tess.numVertexes][0] = colarz[0];
 			tess.vertexColors[tess.numVertexes][1] = colarz[1];
 			tess.vertexColors[tess.numVertexes][2] = colarz[2];
-			tess.vertexColors[tess.numVertexes][3] = alphcal;
+			tess.vertexColors[tess.numVertexes][3] = 255;
 			tess.numVertexes++;
 
 
@@ -1564,7 +1533,7 @@ void RB_RenderFlare( flare_t *f )
 			tess.vertexColors[tess.numVertexes][0] = (iColor[0]*brightness1[n])>>8;
 			tess.vertexColors[tess.numVertexes][1] = (iColor[1]*brightness2[n])>>8;
 			tess.vertexColors[tess.numVertexes][2] = (iColor[2]*brightness3[n])>>8;
-			tess.vertexColors[tess.numVertexes][3] = alphcal;
+			tess.vertexColors[tess.numVertexes][3] = 255;
 			tess.numVertexes++;
 
 			tess.xyz[tess.numVertexes][0] = dx-size2;
@@ -1574,7 +1543,7 @@ void RB_RenderFlare( flare_t *f )
 			tess.vertexColors[tess.numVertexes][0] = (iColor[0]*brightness1[n])>>8;
 			tess.vertexColors[tess.numVertexes][1] = (iColor[1]*brightness2[n])>>8;
 			tess.vertexColors[tess.numVertexes][2] = (iColor[2]*brightness3[n])>>8;
-			tess.vertexColors[tess.numVertexes][3] = alphcal;
+			tess.vertexColors[tess.numVertexes][3] = 255;
 			tess.numVertexes++;
 
 			tess.xyz[tess.numVertexes][0] = dx+size2;
@@ -1584,7 +1553,7 @@ void RB_RenderFlare( flare_t *f )
 			tess.vertexColors[tess.numVertexes][0] = (iColor[0]*brightness1[n])>>8;
 			tess.vertexColors[tess.numVertexes][1] = (iColor[1]*brightness2[n])>>8;
 			tess.vertexColors[tess.numVertexes][2] = (iColor[2]*brightness3[n])>>8;
-			tess.vertexColors[tess.numVertexes][3] = alphcal;
+			tess.vertexColors[tess.numVertexes][3] = 255;
 			tess.numVertexes++;
 
 			tess.xyz[tess.numVertexes][0] = dx+size2;
@@ -1594,7 +1563,7 @@ void RB_RenderFlare( flare_t *f )
 			tess.vertexColors[tess.numVertexes][0] = (iColor[0]*brightness1[n])>>8;
 			tess.vertexColors[tess.numVertexes][1] = (iColor[1]*brightness2[n])>>8;
 			tess.vertexColors[tess.numVertexes][2] = (iColor[2]*brightness3[n])>>8;
-			tess.vertexColors[tess.numVertexes][3] = alphcal;
+			tess.vertexColors[tess.numVertexes][3] = 255;
 			tess.numVertexes++;
 
 			tess.indexes[tess.numIndexes++] = 0+ind;

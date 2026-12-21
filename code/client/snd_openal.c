@@ -52,6 +52,57 @@ static qboolean capture_ext = qfalse;
 #endif
 extern int xmpspeed; 		// leilei
 
+// leilei
+cvar_t *s_alEFX;
+cvar_t *s_alHRTF;
+cvar_t *s_alResampler;
+cvar_t *s_alTestEFX;
+cvar_t *s_alLimiter;
+cvar_t *s_pitchin;
+
+#define alEffectype_t_DEFINED
+#include "../AL/efx-presets.h"
+
+
+typedef struct alEffectype_s {
+    float flDensity;
+    float flDiffusion;
+    float flGain;
+    float flGainHF;
+    float flGainLF;
+    float flDecayTime;
+    float flDecayHFRatio;
+    float flDecayLFRatio;
+    float flReflectionsGain;
+    float flReflectionsDelay;
+    float flReflectionsPan[3];
+    float flLateReverbGain;
+    float flLateReverbDelay;
+    float flLateReverbPan[3];
+    float flEchoTime;
+    float flEchoDepth;
+    float flModulationTime;
+    float flModulationDepth;
+    float flAirAbsorptionGainHF;
+    float flHFReference;
+    float flLFReference;
+    float flRoomRolloffFactor;
+    int   iDecayHFLimit;
+} alEffectype_t;
+
+static ALuint S_AL_ReverbHack ( const alEffectype_t *reverb );
+
+
+// OpenAL Soft stuff, temporarily here until I take in a whole header
+#define QALC_HRTF_SOFT                            0x1992
+#define QALC_OUTPUT_LIMITER_SOFT                  0x199A
+#define QAL_SOURCE_RESAMPLER_SOFT                 0x1212
+#define QAL_DIRECT_CHANNELS_SOFT                  0x1033
+static qboolean hrtf_ext = qfalse;
+static qboolean efx_ext = qfalse;
+static qboolean resampler_ext = qfalse;
+static qboolean limiter_ext = qfalse;
+
 /*
 =================
 S_AL_Format
@@ -144,7 +195,20 @@ typedef struct alSfx_s
 	int				loopCnt;		// number of loops using this sfx
 	int				loopActiveCnt;		// number of playing loops using this sfx
 	int				masterLoopSrc;		// All other sources looping this buffer are synced to this master src
+
+	//int			pitchin;	// leilei - pitch variance
 } alSfx_t;
+
+#define	MAX_EFX 32	// the default presets plus possibly dynamic ones?
+
+typedef struct alEffectery_s
+{
+	ALuint		effect[MAX_EFX];	// leilei - openal effect
+	ALuint		slot[MAX_EFX];		// leilei - openal slot
+} alEffectery_t;
+
+static alEffectery_t fx;
+
 
 static qboolean alBuffersInitialised = qfalse;
 
@@ -581,6 +645,12 @@ typedef struct src_s
 	vec3_t		loopSpeakerPos;		// Origin of the loop speaker
 	
 	qboolean	local;			// Is this local (relative to the cam)
+
+	
+	ALuint		*effect;		// leilei - effect in use
+	ALuint		*slot;			
+	alEffectype_t	effectType;		// leilei - effect to use
+		
 } src_t;
 
 #ifdef MACOS_X
@@ -786,6 +856,8 @@ void S_AL_SrcShutdown( void )
 	alSourcesInitialised = qfalse;
 }
 
+static ALuint musicSource;
+static srcHandle_t musicSourceHandle = -1;
 /*
 =================
 S_AL_SrcSetup
@@ -821,7 +893,11 @@ static void S_AL_SrcSetup(srcHandle_t src, sfxHandle_t sfx, alSrcPriority_t prio
         	qalSourcei(curSource->alSource, AL_BUFFER, S_AL_BufferGet(sfx));
 	}
 
+	if (s_pitchin->integer && (src != musicSourceHandle))	// leilei - engoo style random pitches
+	qalSourcef(curSource->alSource, AL_PITCH, 1.0f + (random()*0.05f)); 
+	else
 	qalSourcef(curSource->alSource, AL_PITCH, 1.0f);
+	//qalSourcef(curSource->alSource, AL_PITCH, 1.0f + (random()*2) - 1); // leilei TODO pitchin (random pitches defined somewhere..)
 	S_AL_Gain(curSource->alSource, curSource->curGain);
 	qalSourcefv(curSource->alSource, AL_POSITION, vec3_origin);
 	qalSourcefv(curSource->alSource, AL_VELOCITY, vec3_origin);
@@ -837,6 +913,24 @@ static void S_AL_SrcSetup(srcHandle_t src, sfxHandle_t sfx, alSrcPriority_t prio
 	{
 		qalSourcei(curSource->alSource, AL_SOURCE_RELATIVE, AL_FALSE);
 		qalSourcef(curSource->alSource, AL_ROLLOFF_FACTOR, s_alRolloff->value);
+	}
+
+	// leilei - effects hack
+	if (s_alEFX->integer && efx_ext && (src != musicSourceHandle))
+	{
+	// TODO: an in water check to turn this on
+	//	{
+	//		qalSource3i(curSource->alSource, AL_AUXILIARY_SEND_FILTER, fx.slot[22], 0, AL_FILTER_NULL); // bind an effect to our channel
+	//	}
+		{
+			qalSource3i(curSource->alSource, AL_AUXILIARY_SEND_FILTER, fx.slot[s_alTestEFX->integer], 0, AL_FILTER_NULL); // bind an effect to our channel
+		}
+	}
+
+	// leilei - configurable resampling
+	if (resampler_ext && ((s_alResampler->integer >= 0) && (s_alResampler->integer < 10)))
+	{
+		qalSourcei(curSource->alSource, QAL_SOURCE_RESAMPLER_SOFT, s_alResampler->integer);
 	}
 }
 
@@ -1286,6 +1380,9 @@ static void S_AL_StartSound( vec3_t origin, int entnum, int entchannel, sfxHandl
 		
 	qalSourcefv(curSource->alSource, AL_POSITION, sorigin );
 	S_AL_ScaleGain(curSource, sorigin);
+
+	if (curSource->local)
+	qalSourcei (curSource->alSource, QAL_DIRECT_CHANNELS_SOFT, AL_TRUE      ); // leilei - don't hrtf the local sounds
 
 	// Start it playing
 	curSource->isPlaying = qtrue;
@@ -1913,8 +2010,6 @@ void S_AL_StreamDie( int stream )
 #define	MUSIC_BUFFER_SIZE 4096
 
 static qboolean musicPlaying = qfalse;
-static srcHandle_t musicSourceHandle = -1;
-static ALuint musicSource;
 static ALuint musicBuffers[NUM_MUSIC_BUFFERS];
 
 static snd_stream_t *mus_stream;
@@ -1949,6 +2044,14 @@ static void S_AL_MusicSourceGet( void )
 	qalSource3f(musicSource, AL_DIRECTION,       0.0, 0.0, 0.0);
 	qalSourcef (musicSource, AL_ROLLOFF_FACTOR,  0.0          );
 	qalSourcei (musicSource, AL_SOURCE_RELATIVE, AL_TRUE      );
+
+	qalSourcef (musicSource, AL_PITCH,1.0); // leilei- don't pitchin the music
+
+	if (hrtf_ext)
+	qalSourcei (musicSource, QAL_DIRECT_CHANNELS_SOFT, AL_TRUE); // leilei - don't hrtf the music
+
+	if (efx_ext) // leilei - don't effects the music
+	qalSource3i(musicSource, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 0, AL_FILTER_NULL); 
 }
 
 /*
@@ -2116,7 +2219,7 @@ void S_AL_StartBackgroundTrack( const char *intro, const char *loop )
 		issame = qfalse;
 
 	// Copy the loop over
-	strncpy( s_backgroundLoop, loop, sizeof( s_backgroundLoop ) );
+	Q_strncpy( s_backgroundLoop, loop, sizeof( s_backgroundLoop ) );
 
 	if(!issame)
 	{
@@ -2260,6 +2363,7 @@ void S_AL_Respatialize( int entityNum, const vec3_t origin, vec3_t axis[3], int 
 	qalListenerfv(AL_POSITION, (ALfloat *)sorigin);
 	qalListenerfv(AL_VELOCITY, vec3_origin);
 	qalListenerfv(AL_ORIENTATION, orientation);
+
 }
 
 /*
@@ -2428,6 +2532,38 @@ static void S_AL_SoundInfo(void)
 	if(enumeration_all_ext || enumeration_ext)
 		Com_Printf("  Available Devices:\n%s", s_alAvailableDevices->string);
 
+
+	if (resampler_ext)
+	{
+		Com_Printf("Sound resampling: ");	
+		if (s_alResampler->integer == -1)
+			Com_Printf("Default\n");
+		if (s_alResampler->integer == 0)
+			Com_Printf("Nearest\n");
+		else if (s_alResampler->integer == 1)
+			Com_Printf("Linear\n");
+		else if (s_alResampler->integer == 2)
+			Com_Printf("Cubic Spline (Catmull Rom)\n");
+		else if (s_alResampler->integer == 3)
+			Com_Printf("Gaussian\n");
+		else if (s_alResampler->integer == 4)
+			Com_Printf("Sinc (12-24 points)\n");
+		else if (s_alResampler->integer == 5)
+			Com_Printf("Sinc (12-24 points) (Fast)\n");
+		else if (s_alResampler->integer == 6)
+			Com_Printf("Sinc (24-48 points)\n");
+		else if (s_alResampler->integer == 7)
+			Com_Printf("Sinc (24-48 points) (Fast)\n");
+		else if (s_alResampler->integer == 8)
+			Com_Printf("Sinc (48 points)\n");
+		else if (s_alResampler->integer == 9)
+			Com_Printf("Sinc (48 points) (Fast)\n");
+		else
+			Com_Printf("Invalid\n");
+	}
+
+
+
 #ifdef USE_VOIP
 	if(capture_ext)
 	{
@@ -2478,6 +2614,10 @@ void S_AL_Shutdown( void )
 
 #endif
 
+static ALCint alf[] = { QALC_HRTF_SOFT,ALC_FALSE,		// leilei - hrtf support
+			QALC_OUTPUT_LIMITER_SOFT, ALC_FALSE,	// leilei - limiter
+			0 }; 
+
 /*
 =================
 S_AL_Init
@@ -2505,7 +2645,7 @@ qboolean S_AL_Init( soundInterface_t *si )
 	// New console variables
 	s_alPrecache = Cvar_Get( "s_alPrecache", "1", CVAR_ARCHIVE );
 	s_alGain = Cvar_Get( "s_alGain", "1.0", CVAR_ARCHIVE );
-	s_alSources = Cvar_Get( "s_alSources", "96", CVAR_ARCHIVE );
+	s_alSources = Cvar_Get( "s_alSources", "96", CVAR_ARCHIVE ); // leilei - this should be 32 (live 5.1's limit), but right now way too many sources are used
 	s_alDopplerFactor = Cvar_Get( "s_alDopplerFactor", "1.0", CVAR_ARCHIVE );
 	s_alDopplerSpeed = Cvar_Get( "s_alDopplerSpeed", "2200", CVAR_ARCHIVE );
 	s_alMinDistance = Cvar_Get( "s_alMinDistance", "120", CVAR_CHEAT );
@@ -2513,11 +2653,18 @@ qboolean S_AL_Init( soundInterface_t *si )
 	s_alRolloff = Cvar_Get( "s_alRolloff", "2", CVAR_CHEAT);
 	s_alGraceDistance = Cvar_Get("s_alGraceDistance", "512", CVAR_CHEAT);
 
-	s_alDriver = Cvar_Get( "s_alDriver", ALDRIVER_DEFAULT, CVAR_ARCHIVE | CVAR_LATCH );
+	s_alDriver = Cvar_Get( "s_alDriver", ALDRIVER_DEFAULT, CVAR_ARCHIVE | CVAR_LATCH ); // FIXME: probably should deprecate this.
 
 	s_alInputDevice = Cvar_Get( "s_alInputDevice", "", CVAR_ARCHIVE | CVAR_LATCH );
 	s_alDevice = Cvar_Get("s_alDevice", "", CVAR_ARCHIVE | CVAR_LATCH);
 
+	// leilei - new OpenAL cvars - s_alHRTF, s_alResampler, s_alEFX, s_alLimiter
+	s_alEFX = Cvar_Get("s_alEFX", "0", CVAR_ARCHIVE | CVAR_LATCH);
+	s_alHRTF = Cvar_Get("s_alHRTF", "0", CVAR_ARCHIVE | CVAR_LATCH);
+	s_alResampler = Cvar_Get("s_alResampler", "-1", CVAR_ARCHIVE );
+	s_alLimiter = Cvar_Get("s_alLimiter", "1", CVAR_ARCHIVE | CVAR_LATCH);
+	s_alTestEFX = Cvar_Get( "s_alTestEFX", "0", CVAR_CHEAT );
+	s_pitchin = Cvar_Get( "s_pitchin", "0", CVAR_ARCHIVE );
 
 	xmpspeed = 48000; // leilei - force it to 48000 which is the native mixing rate post-ac'97
 
@@ -2609,8 +2756,47 @@ qboolean S_AL_Init( soundInterface_t *si )
 		return qfalse;
 	}
 
+	// leilei - new
+	hrtf_ext = qalcIsExtensionPresent(alDevice, "ALC_SOFT_HRTF");
+
+	//if (s_alHRTF->integer)
+	if (hrtf_ext)
+	{
+		Com_Printf("ALC_SOFT_HRTF found ");
+	 	if( s_alHRTF->integer){
+		alf[1] = ALC_TRUE; // ALC_HRTF_SOFT
+		Com_Printf(" - and enabled");
+		}
+		else
+		alf[1] = ALC_FALSE;
+
+		Com_Printf("\n");
+	}
+	else
+		alf[1] = ALC_FALSE;
+
+	// leilei - new
+	limiter_ext = qalcIsExtensionPresent(alDevice, "ALC_SOFT_OUTPUT_LIMITER");
+
+	if (limiter_ext)
+	{
+		Com_Printf("ALC_SOFT_OUTPUT_LIMITER found ");
+	 	if( s_alLimiter->integer){
+		alf[3] = ALC_TRUE;  // ALC_OUTPUT_LIMITER_SOFT
+		Com_Printf(" - and enabled");
+		}
+		else
+		alf[3] = ALC_FALSE;
+
+		Com_Printf("\n");
+	}
+	else
+		alf[3] = ALC_FALSE;
+
+
+
 	// Create OpenAL context
-	alContext = qalcCreateContext( alDevice, NULL );
+	alContext = qalcCreateContext( alDevice, alf );
 	if( !alContext )
 	{
 		QAL_Shutdown( );
@@ -2618,7 +2804,23 @@ qboolean S_AL_Init( soundInterface_t *si )
 		Com_Printf( "Failed to create OpenAL context.\n" );
 		return qfalse;
 	}
+
 	qalcMakeContextCurrent( alContext );
+
+
+
+	resampler_ext = qalIsExtensionPresent("AL_SOFT_source_resampler");
+	if (resampler_ext)
+	{
+		Com_Printf("ALC_SOFT_source_resampler found\n");	
+	}
+
+
+	efx_ext = qalcIsExtensionPresent(alDevice,"ALC_EXT_EFX");
+	if (efx_ext)
+	{
+		Com_Printf("ALC_EXT_EFX found\n");	
+	}
 
 	// Initialize sources, buffers, music
 	S_AL_BufferInit( );
@@ -2702,6 +2904,50 @@ qboolean S_AL_Init( soundInterface_t *si )
 	}
 #endif
 
+	// leilei - openal efx environment pre-setup
+	if (efx_ext)
+	{
+		int h;
+	// take in all the default presets
+		fx.effect[0] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_GENERIC);
+		fx.effect[1] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_PADDEDCELL);
+		fx.effect[2] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_ROOM);
+		fx.effect[3] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_BATHROOM);
+		fx.effect[4] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_LIVINGROOM);
+		fx.effect[5] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_STONEROOM);
+		fx.effect[6] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_AUDITORIUM);
+		fx.effect[7] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_CONCERTHALL);
+		fx.effect[8] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_CAVE);
+		fx.effect[9] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_ARENA);
+		fx.effect[10] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_HANGAR);
+		fx.effect[11] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_CARPETEDHALLWAY);
+		fx.effect[12] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_HALLWAY);
+		fx.effect[13] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_STONECORRIDOR);
+		fx.effect[14] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_ALLEY);
+		fx.effect[15] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_FOREST);
+		fx.effect[16] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_CITY);
+		fx.effect[17] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_MOUNTAINS);
+		fx.effect[18] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_QUARRY);
+		fx.effect[19] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_PLAIN);
+		fx.effect[20] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_PARKINGLOT);
+		fx.effect[21] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_SEWERPIPE);
+		fx.effect[22] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_UNDERWATER);
+		fx.effect[23] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_DRUGGED);
+		fx.effect[24] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_DIZZY);
+		fx.effect[25] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_PSYCHOTIC);
+		fx.effect[26] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_OUTDOORS_BACKYARD);
+		fx.effect[27] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_OUTDOORS_ROLLINGPLAINS);
+		fx.effect[28] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_OUTDOORS_DEEPCANYON);
+		fx.effect[29] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_OUTDOORS_CREEK);
+		fx.effect[30] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_OUTDOORS_VALLEY);
+		fx.effect[31] = S_AL_ReverbHack(&(alEffectype_t)EFX_REVERB_PRESET_CITY_STREETS);
+
+		for(h=0;h<MAX_EFX;h++){
+			qalGenAuxiliaryEffectSlots(1, &fx.slot[h]); // keep 0 slot for music/menu
+	  		qalAuxiliaryEffectSloti(fx.slot[h], AL_EFFECTSLOT_EFFECT, fx.effect[h]);
+		}
+	}
+
 	si->Shutdown = S_AL_Shutdown;
 	si->StartSound = S_AL_StartSound;
 	si->StartLocalSound = S_AL_StartLocalSound;
@@ -2737,3 +2983,52 @@ qboolean S_AL_Init( soundInterface_t *si )
 #endif
 }
 
+
+// leilei - partially butchered from alreverb.c in the OpenAL-soft sources.
+static ALuint S_AL_ReverbHack ( const alEffectype_t *reverb )
+{
+  		ALuint effect = 0;
+    		ALenum err;
+ 		qalGenEffects(1, &effect);	
+		// leilei - do a reverb hack
+
+    {
+        qalEffecti(effect, AL_EFFECT_TYPE, AL_EFFECT_EAXREVERB);
+
+        qalEffectf(effect, AL_EAXREVERB_DENSITY, reverb->flDensity);
+        qalEffectf(effect, AL_EAXREVERB_DIFFUSION, reverb->flDiffusion);
+        qalEffectf(effect, AL_EAXREVERB_GAIN, reverb->flGain);
+        qalEffectf(effect, AL_EAXREVERB_GAINHF, reverb->flGainHF);
+        qalEffectf(effect, AL_EAXREVERB_GAINLF, reverb->flGainLF);
+        qalEffectf(effect, AL_EAXREVERB_DECAY_TIME, reverb->flDecayTime);
+        qalEffectf(effect, AL_EAXREVERB_DECAY_HFRATIO, reverb->flDecayHFRatio);
+        qalEffectf(effect, AL_EAXREVERB_DECAY_LFRATIO, reverb->flDecayLFRatio);
+        qalEffectf(effect, AL_EAXREVERB_REFLECTIONS_GAIN, reverb->flReflectionsGain);
+        qalEffectf(effect, AL_EAXREVERB_REFLECTIONS_DELAY, reverb->flReflectionsDelay);
+        qalEffectfv(effect, AL_EAXREVERB_REFLECTIONS_PAN, reverb->flReflectionsPan);
+        qalEffectf(effect, AL_EAXREVERB_LATE_REVERB_GAIN, reverb->flLateReverbGain);
+        qalEffectf(effect, AL_EAXREVERB_LATE_REVERB_DELAY, reverb->flLateReverbDelay);
+        qalEffectfv(effect, AL_EAXREVERB_LATE_REVERB_PAN, reverb->flLateReverbPan);
+        qalEffectf(effect, AL_EAXREVERB_ECHO_TIME, reverb->flEchoTime);
+        qalEffectf(effect, AL_EAXREVERB_ECHO_DEPTH, reverb->flEchoDepth);
+        qalEffectf(effect, AL_EAXREVERB_MODULATION_TIME, reverb->flModulationTime);
+        qalEffectf(effect, AL_EAXREVERB_MODULATION_DEPTH, reverb->flModulationDepth);
+        qalEffectf(effect, AL_EAXREVERB_AIR_ABSORPTION_GAINHF, reverb->flAirAbsorptionGainHF);
+        qalEffectf(effect, AL_EAXREVERB_HFREFERENCE, reverb->flHFReference);
+        qalEffectf(effect, AL_EAXREVERB_LFREFERENCE, reverb->flLFReference);
+        qalEffectf(effect, AL_EAXREVERB_ROOM_ROLLOFF_FACTOR, reverb->flRoomRolloffFactor);
+        qalEffecti(effect, AL_EAXREVERB_DECAY_HFLIMIT, reverb->iDecayHFLimit);
+    }
+
+    err = qalGetError();
+    if(err != AL_NO_ERROR)
+	if(err)
+	    {
+	        if(qalIsEffect(effect))
+	            qalDeleteEffects(1, &effect);
+	        return 0;
+	    }
+	
+    return effect;
+	
+}

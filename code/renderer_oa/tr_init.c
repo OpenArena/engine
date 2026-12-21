@@ -1493,7 +1493,7 @@ void R_GLSL_Init(void)
 		// load it through this code
 	ri.Printf( PRINT_ALL, "----- Trying to load Brightness Shader internally!!! \n" );
 
-		const GLchar *brightnessfp = \	
+		const GLchar *brightnessfp = \
 			"#version 120 \n"
 			"uniform sampler2D u_Texture0; \n"
 			"varying vec2 texture_coordinate;\n"
